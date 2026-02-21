@@ -1,0 +1,29 @@
+# ========================
+# BACKEND (Python/FastAPI)
+# ========================
+__pycache__/
+*.py[cod]
+*$py.class
+venv/
+env/
+.env
+*.db
+backend/kairis.db
+
+# ========================
+# FRONTEND (Flutter/Dart)
+# ========================
+.dart_tool/
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub-cache/
+.pub/
+
+# ========================
+# GENERAL / IDE
+# ========================
+.vscode/
+.idea/
+*.DS_Store
