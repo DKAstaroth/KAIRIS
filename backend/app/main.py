@@ -512,3 +512,56 @@ def get_leaderboard(db: Session = Depends(database.get_db)):
         final_leaderboard.append(player)
         
     return final_leaderboard
+
+# ==========================================
+# --- LA TABERNA (CHAT DE CLAN) ---
+# ==========================================
+
+class ChatMessageCreate(BaseModel):
+    content: str
+
+class ChatMessageResponse(BaseModel):
+    id: int
+    username: str
+    role: Optional[str] = None
+    content: str
+    timestamp: datetime
+    class Config: from_attributes = True
+
+@app.get("/clans/chat", response_model=list[ChatMessageResponse])
+def get_clan_chat(db: Session = Depends(database.get_db)):
+    user = db.query(models.UserDB).filter(models.UserDB.username == "JUAN PABLO").first()
+    if not user or not user.clan_id: 
+        return []
+    
+    # Trae los últimos 50 mensajes del clan, ordenados por fecha
+    messages = db.query(models.MessageDB).filter(models.MessageDB.clan_id == user.clan_id).order_by(models.MessageDB.timestamp.asc()).limit(50).all()
+    return messages
+
+@app.post("/clans/chat", response_model=ChatMessageResponse)
+def send_clan_chat(message: ChatMessageCreate, db: Session = Depends(database.get_db)):
+    user = db.query(models.UserDB).filter(models.UserDB.username == "JUAN PABLO").first()
+    if not user or not user.clan_id: 
+        raise HTTPException(status_code=400, detail="No tienes clan para hablar.")
+    
+    new_msg = models.MessageDB(
+        clan_id=user.clan_id,
+        username=user.username,
+        role=user.clan_role,
+        content=message.content,
+        timestamp=datetime.now()
+    )
+    db.add(new_msg)
+    db.commit()
+    db.refresh(new_msg)
+    
+    # --- MINI HUEVO DE PASCUA (NPCs Responden) ---
+    # Si usted saluda, Sir Lancelot le responde automáticamente.
+    if "hola" in message.content.lower():
+        npc_msg = models.MessageDB(
+            clan_id=user.clan_id, username="Sir Lancelot", role="CABALLERO",
+            content=f"¡Saludos, {user.username}! Mi espada está a tu servicio.", timestamp=datetime.now()
+        )
+        db.add(npc_msg); db.commit()
+        
+    return new_msg

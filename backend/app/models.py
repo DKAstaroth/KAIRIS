@@ -1,6 +1,7 @@
-from sqlalchemy import Column, Integer, String, Boolean, DateTime, ForeignKey
+from sqlalchemy import Column, Integer, String, Boolean, ForeignKey, DateTime
 from sqlalchemy.orm import relationship
 from .database import Base
+from datetime import datetime
 
 class ClanDB(Base):
     __tablename__ = "clans"
@@ -59,3 +60,13 @@ class InventoryItemDB(Base):
     is_equipped = Column(Boolean, default=False) 
     stat_bonus = Column(String, nullable=True) 
     required_class = Column(String, nullable=True)
+    
+# --- Añadir al final de models.py ---
+class MessageDB(Base):
+    __tablename__ = "messages"
+    id = Column(Integer, primary_key=True, index=True)
+    clan_id = Column(Integer, ForeignKey("clans.id"))
+    username = Column(String)
+    role = Column(String, nullable=True)
+    content = Column(String)
+    timestamp = Column(DateTime, default=datetime.now)

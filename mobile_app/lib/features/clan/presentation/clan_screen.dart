@@ -12,6 +12,10 @@ final clansProvider = FutureProvider<List<ClanInfo>>((ref) async {
   return ref.read(questRepositoryProvider).fetchAllClans();
 });
 
+final chatProvider = FutureProvider<List<ChatMessage>>((ref) async {
+  return ref.read(questRepositoryProvider).getClanChat();
+});
+
 class ClanScreen extends ConsumerWidget {
   const ClanScreen({super.key});
 
@@ -26,7 +30,12 @@ class ClanScreen extends ConsumerWidget {
             if (user.clanId == null) {
               return _NoClanView(userGold: user.gold);
             } else {
-              return _ClanHQView(clanId: user.clanId!, userGold: user.gold, userRole: user.clanRole ?? "VASALLO");
+              return _ClanHQView(
+                clanId: user.clanId!, 
+                userGold: user.gold, 
+                userRole: user.clanRole ?? "VASALLO",
+                username: user.username, 
+              );
             }
           },
           loading: () => const Center(child: CircularProgressIndicator(color: Colors.deepPurpleAccent)),
@@ -160,6 +169,7 @@ class _NoClanView extends ConsumerWidget {
                               ref.invalidate(userProvider);
                               ref.invalidate(clansProvider);
                               ref.invalidate(leaderboardProvider);
+                              ref.invalidate(chatProvider);
                             } catch (e) {
                               if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString().replaceAll('Exception: ', ''))));
                             }
@@ -182,259 +192,504 @@ class _NoClanView extends ConsumerWidget {
 }
 
 // =========================================================================
-// VISTA 2: EL CUARTEL GENERAL (BOTONES CORREGIDOS)
+// VISTA 2: EL CUARTEL GENERAL
 // =========================================================================
 class _ClanHQView extends ConsumerWidget {
   final int clanId;
   final int userGold;
   final String userRole;
-  const _ClanHQView({required this.clanId, required this.userGold, required this.userRole});
+  final String username;
+  const _ClanHQView({required this.clanId, required this.userGold, required this.userRole, required this.username});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final clansAsync = ref.watch(clansProvider);
     final leaderboardAsync = ref.watch(leaderboardProvider);
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // CABECERA DEL CUARTEL
-        clansAsync.when(
-          data: (clans) {
-            final myClan = clans.firstWhere((c) => c.id == clanId, orElse: () => ClanInfo(id: 0, name: "Gremio Perdido", description: "", level: 1, goldPool: 0, bossHp: 0, bossMaxHp: 1, memberCount: 1));
-            
-            int targetGold = myClan.level * 1000;
-            double goldProgress = myClan.goldPool / targetGold;
-            double bossProgress = myClan.bossHp / myClan.bossMaxHp;
-            if (bossProgress < 0) bossProgress = 0;
+    return clansAsync.when(
+      data: (clans) {
+        final myClan = clans.firstWhere((c) => c.id == clanId, orElse: () => ClanInfo(id: 0, name: "Gremio Perdido", description: "", level: 1, goldPool: 0, bossHp: 0, bossMaxHp: 1, memberCount: 1));
+        
+        int targetGold = myClan.level * 1000;
+        double goldProgress = myClan.goldPool / targetGold;
+        double bossProgress = myClan.bossHp / myClan.bossMaxHp;
+        if (bossProgress < 0) bossProgress = 0;
 
-            return Column(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(25),
-                  decoration: BoxDecoration(
-                    border: Border(bottom: BorderSide(color: Colors.deepPurpleAccent.withValues(alpha: 0.3))),
-                    gradient: RadialGradient(
-                      center: Alignment.topCenter, radius: 1.5,
-                      colors: [Colors.deepPurple.withValues(alpha: 0.3), Colors.transparent],
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // CABECERA FIJA SUPERIOR
+            Container(
+              padding: const EdgeInsets.all(25),
+              decoration: BoxDecoration(
+                border: Border(bottom: BorderSide(color: Colors.deepPurpleAccent.withValues(alpha: 0.1))),
+                gradient: RadialGradient(
+                  center: Alignment.topCenter, radius: 1.5,
+                  colors: [Colors.deepPurple.withValues(alpha: 0.3), Colors.transparent],
+                ),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(myClan.name.toUpperCase(), style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w900, letterSpacing: 2)),
-                          const SizedBox(height: 5),
-                          Text("Nivel ${myClan.level} • Rol: $userRole", style: const TextStyle(color: Colors.deepPurpleAccent, fontSize: 12, fontWeight: FontWeight.bold, letterSpacing: 1)),
-                        ],
-                      ),
-                      
-                      // BOTONES DE ABANDONO / DESTRUCCIÓN SEGÚN RANGO
-                      if (userRole == "MONARCA")
-                        // BOTÓN ÚNICO PARA EL REY: DESTRUIR GREMIO (BOMBA)
-                        IconButton(
-                          icon: const Icon(LucideIcons.bomb, color: Colors.red), 
-                          tooltip: "Disolver Gremio",
-                          onPressed: () async {
-                            final confirm = await showDialog<bool>(
-                              context: context,
-                              builder: (ctx) => AlertDialog(
-                                backgroundColor: const Color(0xFF1E1E1E),
-                                title: const Text("¿DISOLVER EL IMPERIO?", style: TextStyle(color: Colors.red)),
-                                content: const Text("Destruirás este Gremio para siempre. Todos serán expulsados y el oro se perderá.", style: TextStyle(color: Colors.white)),
-                                actions: [
-                                  TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text("CANCELAR", style: TextStyle(color: Colors.grey))),
-                                  ElevatedButton(
-                                    style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
-                                    onPressed: () => Navigator.pop(ctx, true),
-                                    child: const Text("DESTRUIR TODO", style: TextStyle(color: Colors.white)),
-                                  )
-                                ],
+                      Text(myClan.name.toUpperCase(), style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w900, letterSpacing: 2)),
+                      const SizedBox(height: 5),
+                      Text("Nivel ${myClan.level} • Rol: $userRole", style: const TextStyle(color: Colors.deepPurpleAccent, fontSize: 12, fontWeight: FontWeight.bold, letterSpacing: 1)),
+                    ],
+                  ),
+                  if (userRole == "MONARCA")
+                    IconButton(
+                      icon: const Icon(LucideIcons.bomb, color: Colors.red), 
+                      tooltip: "Disolver Gremio",
+                      onPressed: () async {
+                        final confirm = await showDialog<bool>(
+                          context: context,
+                          builder: (ctx) => AlertDialog(
+                            backgroundColor: const Color(0xFF1E1E1E),
+                            title: const Text("¿DISOLVER EL IMPERIO?", style: TextStyle(color: Colors.red)),
+                            content: const Text("Destruirás este Gremio para siempre. Todos serán expulsados y el oro se perderá.", style: TextStyle(color: Colors.white)),
+                            actions: [
+                              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text("CANCELAR", style: TextStyle(color: Colors.grey))),
+                              ElevatedButton(
+                                style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+                                onPressed: () => Navigator.pop(ctx, true),
+                                child: const Text("DESTRUIR TODO", style: TextStyle(color: Colors.white)),
                               )
-                            );
+                            ],
+                          )
+                        );
 
-                            if (confirm == true) {
-                               try {
-                                 final msg = await ref.read(questRepositoryProvider).dissolveClan();
-                                 ref.invalidate(userProvider);
-                                 ref.invalidate(clansProvider);
-                                 ref.invalidate(leaderboardProvider);
-                                 if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg), backgroundColor: Colors.redAccent));
-                               } catch (e) {
-                                  if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString().replaceAll('Exception: ', ''))));
-                               }
-                            }
-                          },
-                        )
-                      else
-                        // BOTÓN PARA LOS DEMÁS: SALIR DEL GREMIO
-                        IconButton(
-                          icon: const Icon(LucideIcons.logOut, color: Colors.orangeAccent),
-                          tooltip: "Abandonar Gremio",
-                          onPressed: () async {
+                        if (confirm == true) {
                             try {
-                              await ref.read(questRepositoryProvider).leaveClan();
+                              final msg = await ref.read(questRepositoryProvider).dissolveClan();
                               ref.invalidate(userProvider);
                               ref.invalidate(clansProvider);
                               ref.invalidate(leaderboardProvider);
+                              ref.invalidate(chatProvider);
+                              if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg), backgroundColor: Colors.redAccent));
                             } catch (e) {
-                               if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString().replaceAll('Exception: ', ''))));
+                              if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString().replaceAll('Exception: ', ''))));
                             }
-                          },
-                        )
-                    ],
-                  ),
-                ),
+                        }
+                      },
+                    )
+                  else
+                    IconButton(
+                      icon: const Icon(LucideIcons.logOut, color: Colors.orangeAccent),
+                      tooltip: "Abandonar Gremio",
+                      onPressed: () async {
+                        try {
+                          await ref.read(questRepositoryProvider).leaveClan();
+                          ref.invalidate(userProvider);
+                          ref.invalidate(clansProvider);
+                          ref.invalidate(leaderboardProvider);
+                          ref.invalidate(chatProvider);
+                        } catch (e) {
+                            if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString().replaceAll('Exception: ', ''))));
+                        }
+                      },
+                    )
+                ],
+              ),
+            ),
 
-                Container(
-                  margin: const EdgeInsets.fromLTRB(20, 20, 20, 0),
-                  padding: const EdgeInsets.all(20),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF170909), 
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: Colors.redAccent.withValues(alpha: 0.3), width: 1.5),
-                    boxShadow: [BoxShadow(color: Colors.redAccent.withValues(alpha: 0.1), blurRadius: 20, spreadRadius: 1)]
-                  ),
-                  child: Column(
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            // NAVEGACIÓN INTERNA (TABS)
+            Expanded(
+              child: DefaultTabController(
+                length: 3,
+                child: Column(
+                  children: [
+                    const TabBar(
+                      indicatorColor: Colors.deepPurpleAccent,
+                      labelColor: Colors.deepPurpleAccent,
+                      unselectedLabelColor: Colors.grey,
+                      tabs: [
+                        Tab(icon: Icon(LucideIcons.swords, size: 20), text: "CUARTEL"),
+                        Tab(icon: Icon(LucideIcons.messageSquare, size: 20), text: "TABERNA"),
+                        Tab(icon: Icon(LucideIcons.users, size: 20), text: "CORTE"),
+                      ],
+                    ),
+                    Expanded(
+                      child: TabBarView(
                         children: [
-                          Row(
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.all(10),
-                                decoration: BoxDecoration(color: Colors.red.withValues(alpha: 0.15), shape: BoxShape.circle, border: Border.all(color: Colors.redAccent.withValues(alpha: 0.5))),
-                                child: const Icon(LucideIcons.skull, color: Colors.redAccent, size: 24),
-                              ),
-                              const SizedBox(width: 15),
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
+                          
+                          // PESTAÑA 1: CUARTEL
+                          RefreshIndicator(
+                            onRefresh: () async => ref.invalidate(clansProvider),
+                            color: Colors.deepPurpleAccent,
+                            backgroundColor: const Color(0xFF1E1E1E),
+                            child: SingleChildScrollView(
+                              physics: const AlwaysScrollableScrollPhysics(),
+                              child: Column(
                                 children: [
-                                  const Text("DRAGÓN DE SOMBRAS", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14, letterSpacing: 1)),
-                                  const SizedBox(height: 2),
-                                  Text("Jefe de Incursión", style: TextStyle(color: Colors.redAccent.shade100, fontSize: 11, fontWeight: FontWeight.bold)),
+                                  // Jefe
+                                  Container(
+                                    margin: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+                                    padding: const EdgeInsets.all(20),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFF170909), 
+                                      borderRadius: BorderRadius.circular(16),
+                                      border: Border.all(color: Colors.redAccent.withValues(alpha: 0.3), width: 1.5),
+                                      boxShadow: [BoxShadow(color: Colors.redAccent.withValues(alpha: 0.1), blurRadius: 20, spreadRadius: 1)]
+                                    ),
+                                    child: Column(
+                                      children: [
+                                        Row(
+                                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                          children: [
+                                            Row(
+                                              children: [
+                                                Container(
+                                                  padding: const EdgeInsets.all(10),
+                                                  decoration: BoxDecoration(color: Colors.red.withValues(alpha: 0.15), shape: BoxShape.circle, border: Border.all(color: Colors.redAccent.withValues(alpha: 0.5))),
+                                                  child: const Icon(LucideIcons.skull, color: Colors.redAccent, size: 24),
+                                                ),
+                                                const SizedBox(width: 15),
+                                                Column(
+                                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                                  children: [
+                                                    const Text("DRAGÓN DE SOMBRAS", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14, letterSpacing: 1)),
+                                                    const SizedBox(height: 2),
+                                                    Text("Jefe de Incursión", style: TextStyle(color: Colors.redAccent.shade100, fontSize: 11, fontWeight: FontWeight.bold)),
+                                                  ],
+                                                ),
+                                              ],
+                                            ),
+                                            Column(
+                                              crossAxisAlignment: CrossAxisAlignment.end,
+                                              children: [
+                                                Text("${myClan.bossHp}", style: const TextStyle(color: Colors.redAccent, fontWeight: FontWeight.w900, fontSize: 18)),
+                                                Text("HP", style: TextStyle(color: Colors.grey.shade500, fontSize: 10, fontWeight: FontWeight.bold)),
+                                              ],
+                                            ),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 20),
+                                        ClipRRect(
+                                          borderRadius: BorderRadius.circular(8),
+                                          child: LinearProgressIndicator(value: bossProgress, minHeight: 12, backgroundColor: Colors.black, color: Colors.redAccent),
+                                        ),
+                                        const SizedBox(height: 12),
+                                        const Text("Completa tus hábitos diarios para infligir daño.", style: TextStyle(color: Colors.grey, fontSize: 11, fontStyle: FontStyle.italic)),
+                                      ],
+                                    ),
+                                  ),
+
+                                  // Tesoro
+                                  Container(
+                                    margin: const EdgeInsets.all(20),
+                                    padding: const EdgeInsets.all(20),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFF1E1E1E),
+                                      borderRadius: BorderRadius.circular(16),
+                                      border: Border.all(color: Colors.amber.withValues(alpha: 0.2)),
+                                    ),
+                                    child: Column(
+                                      children: [
+                                        Row(
+                                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                          children: [
+                                            const Row(
+                                              children: [
+                                                Icon(LucideIcons.lock, color: Colors.amber, size: 20),
+                                                SizedBox(width: 10),
+                                                Text("FONDO COMÚN", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, letterSpacing: 1)),
+                                              ],
+                                            ),
+                                            Text("${myClan.goldPool} / $targetGold Oro", style: const TextStyle(color: Colors.amber, fontWeight: FontWeight.bold, fontSize: 12)),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 12),
+                                        ClipRRect(
+                                          borderRadius: BorderRadius.circular(5),
+                                          child: LinearProgressIndicator(value: goldProgress, minHeight: 8, backgroundColor: Colors.black, color: Colors.amber),
+                                        ),
+                                        const SizedBox(height: 15),
+                                        SizedBox(
+                                          width: double.infinity,
+                                          child: ElevatedButton.icon(
+                                            style: ElevatedButton.styleFrom(
+                                              backgroundColor: Colors.amber.withValues(alpha: 0.15),
+                                              foregroundColor: Colors.amber,
+                                              elevation: 0,
+                                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8), side: BorderSide(color: Colors.amber.withValues(alpha: 0.5)))
+                                            ),
+                                            onPressed: () {
+                                               if (userGold <= 0) {
+                                                 ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Tus bolsillos están vacíos.")));
+                                                 return;
+                                               }
+                                               showDialog(context: context, builder: (ctx) => _DonateDialog(userGold: userGold));
+                                            },
+                                            icon: const Icon(LucideIcons.coins, size: 16),
+                                            label: Text("DONAR ORO (Tus fondos: $userGold)"),
+                                          ),
+                                        )
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(height: 20),
                                 ],
                               ),
-                            ],
+                            ),
                           ),
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            children: [
-                              Text("${myClan.bossHp}", style: const TextStyle(color: Colors.redAccent, fontWeight: FontWeight.w900, fontSize: 18)),
-                              Text("HP", style: TextStyle(color: Colors.grey.shade500, fontSize: 10, fontWeight: FontWeight.bold)),
-                            ],
+
+                          // PESTAÑA 2: LA TABERNA (DISEÑO PREMIUM WHATSAPP)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 10, left: 10, right: 10, bottom: 20),
+                            child: _ChatWidget(myUsername: username),
                           ),
+
+                          // PESTAÑA 3: CORTE
+                          RefreshIndicator(
+                            onRefresh: () async {
+                              ref.invalidate(leaderboardProvider);
+                              ref.invalidate(clansProvider);
+                            },
+                            color: Colors.deepPurpleAccent,
+                            backgroundColor: const Color(0xFF1E1E1E),
+                            child: leaderboardAsync.when(
+                              data: (leaderboard) {
+                                return ListView.builder(
+                                  physics: const AlwaysScrollableScrollPhysics(),
+                                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
+                                  itemCount: leaderboard.length,
+                                  itemBuilder: (context, index) {
+                                    final entry = leaderboard[index];
+                                    return _LeaderboardCard(entry: entry, myRole: userRole);
+                                  },
+                                );
+                              },
+                              loading: () => const Center(child: CircularProgressIndicator()),
+                              error: (err, stack) => Center(child: Text("Error: $err", style: const TextStyle(color: Colors.red))),
+                            ),
+                          ),
+                          
                         ],
                       ),
-                      const SizedBox(height: 20),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(8),
-                        child: LinearProgressIndicator(value: bossProgress, minHeight: 12, backgroundColor: Colors.black, color: Colors.redAccent),
-                      ),
-                      const SizedBox(height: 12),
-                      const Text("Completa tus hábitos diarios para infligir daño.", style: TextStyle(color: Colors.grey, fontSize: 11, fontStyle: FontStyle.italic)),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-
-                Container(
-                  margin: const EdgeInsets.all(20),
-                  padding: const EdgeInsets.all(20),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF1E1E1E),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: Colors.amber.withValues(alpha: 0.2)),
-                  ),
-                  child: Column(
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          const Row(
-                            children: [
-                              Icon(LucideIcons.lock, color: Colors.amber, size: 20),
-                              SizedBox(width: 10),
-                              Text("FONDO COMÚN", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, letterSpacing: 1)),
-                            ],
-                          ),
-                          Text("${myClan.goldPool} / $targetGold Oro", style: const TextStyle(color: Colors.amber, fontWeight: FontWeight.bold, fontSize: 12)),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(5),
-                        child: LinearProgressIndicator(value: goldProgress, minHeight: 8, backgroundColor: Colors.black, color: Colors.amber),
-                      ),
-                      const SizedBox(height: 15),
-                      SizedBox(
-                        width: double.infinity,
-                        child: ElevatedButton.icon(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: Colors.amber.withValues(alpha: 0.15),
-                            foregroundColor: Colors.amber,
-                            elevation: 0,
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8), side: BorderSide(color: Colors.amber.withValues(alpha: 0.5)))
-                          ),
-                          onPressed: () {
-                             if (userGold <= 0) {
-                               ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Tus bolsillos están vacíos.")));
-                               return;
-                             }
-                             showDialog(context: context, builder: (ctx) => _DonateDialog(userGold: userGold));
-                          },
-                          icon: const Icon(LucideIcons.coins, size: 16),
-                          label: Text("DONAR ORO (Tus fondos: $userGold)"),
-                        ),
-                      )
-                    ],
-                  ),
-                ),
-              ],
-            );
-          },
-          loading: () => const SizedBox(height: 100, child: Center(child: CircularProgressIndicator())),
-          error: (e, s) => const SizedBox.shrink(),
-        ),
-
-        const Padding(
-          padding: EdgeInsets.symmetric(horizontal: 20),
-          child: Text("MESA REDONDA INTERNA", style: TextStyle(color: Colors.grey, fontWeight: FontWeight.bold, letterSpacing: 1.5)),
-        ),
-
-        Expanded(
-          child: leaderboardAsync.when(
-            data: (leaderboard) {
-              return RefreshIndicator(
-                onRefresh: () async {
-                  ref.invalidate(leaderboardProvider);
-                  ref.invalidate(clansProvider);
-                },
-                color: Colors.deepPurpleAccent,
-                backgroundColor: const Color(0xFF1E1E1E),
-                child: ListView.builder(
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-                  itemCount: leaderboard.length,
-                  itemBuilder: (context, index) {
-                    final entry = leaderboard[index];
-                    return _LeaderboardCard(entry: entry, myRole: userRole);
-                  },
-                ),
-              );
-            },
-            loading: () => const Center(child: CircularProgressIndicator()),
-            error: (err, stack) => Center(child: Text("Error: $err", style: const TextStyle(color: Colors.red))),
-          ),
-        ),
-      ],
+              ),
+            ),
+          ],
+        );
+      },
+      loading: () => const Center(child: CircularProgressIndicator()),
+      error: (e, s) => Center(child: Text(e.toString(), style: const TextStyle(color: Colors.red))),
     );
   }
 }
 
 // =========================================================================
-// WIDGETS AUXILIARES
+// LA TABERNA REDISEÑADA (ESTILO WHATSAPP MÁGICO + ZONA ARCANA)
+// =========================================================================
+class _ChatWidget extends ConsumerStatefulWidget {
+  final String myUsername;
+  const _ChatWidget({required this.myUsername});
+  @override
+  ConsumerState<_ChatWidget> createState() => _ChatWidgetState();
+}
+
+class _ChatWidgetState extends ConsumerState<_ChatWidget> {
+  final _ctrl = TextEditingController();
+
+  @override
+  Widget build(BuildContext context) {
+    final chatAsync = ref.watch(chatProvider);
+    
+    return Container(
+      decoration: BoxDecoration(
+        color: const Color(0xFF0D0D0D), // Fondo muy oscuro
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: Colors.deepPurpleAccent.withValues(alpha: 0.15)),
+        boxShadow: [
+          BoxShadow(color: Colors.black.withValues(alpha: 0.6), blurRadius: 10, offset: const Offset(0, 4))
+        ]
+      ),
+      child: Column(
+        children: [
+          // ZONA DE MENSAJES
+          Expanded(
+            child: chatAsync.when(
+              data: (msgs) {
+                if (msgs.isEmpty) return const Center(child: Text("La taberna está en silencio...", style: TextStyle(color: Colors.grey, fontStyle: FontStyle.italic)));
+                final reversed = msgs.reversed.toList();
+                
+                return ListView.builder(
+                  reverse: true, 
+                  padding: const EdgeInsets.all(15),
+                  itemCount: reversed.length,
+                  itemBuilder: (ctx, i) {
+                    final msg = reversed[i];
+                    final isMe = msg.username == widget.myUsername;
+                    
+                    // Lógica visual según Rango
+                    IconData roleIcon = LucideIcons.user;
+                    Color roleColor = Colors.grey;
+                    if (msg.role == "MONARCA") { roleIcon = LucideIcons.crown; roleColor = Colors.amber; }
+                    else if (msg.role == "BARÓN") { roleIcon = LucideIcons.shield; roleColor = Colors.blueAccent; }
+                    else if (msg.role == "CABALLERO") { roleIcon = LucideIcons.swords; roleColor = Colors.redAccent; }
+
+                    // Formatear Hora (HH:MM)
+                    final hora = msg.timestamp.hour.toString().padLeft(2, '0');
+                    final min = msg.timestamp.minute.toString().padLeft(2, '0');
+                    final timeStr = "$hora:$min";
+
+                    return Align(
+                      alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
+                      child: Container(
+                        margin: const EdgeInsets.only(bottom: 12),
+                        constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.75),
+                        decoration: BoxDecoration(
+                          // Colores de burbuja tipo WhatsApp
+                          color: isMe ? const Color(0xFF2E1A47) : const Color(0xFF1E1E1E),
+                          borderRadius: BorderRadius.only(
+                            topLeft: const Radius.circular(16),
+                            topRight: const Radius.circular(16),
+                            bottomLeft: Radius.circular(isMe ? 16 : 4), // La "colita" izquierda
+                            bottomRight: Radius.circular(isMe ? 4 : 16), // La "colita" derecha
+                          ),
+                          border: Border.all(color: isMe ? Colors.deepPurpleAccent.withValues(alpha: 0.3) : Colors.white.withValues(alpha: 0.05)),
+                          boxShadow: [
+                            BoxShadow(color: Colors.black.withValues(alpha: 0.2), blurRadius: 4, offset: const Offset(0, 2))
+                          ]
+                        ),
+                        padding: const EdgeInsets.only(top: 10, left: 14, right: 14, bottom: 6),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            // CABECERA (Nombre + Rango)
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(roleIcon, size: 12, color: roleColor),
+                                const SizedBox(width: 5),
+                                Text(
+                                  msg.username, 
+                                  style: TextStyle(color: isMe ? Colors.deepPurpleAccent.shade100 : roleColor, fontSize: 11, fontWeight: FontWeight.bold)
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 5),
+                            
+                            // TEXTO DEL MENSAJE
+                            Text(msg.content, style: const TextStyle(color: Colors.white, fontSize: 14, height: 1.3)),
+                            
+                            const SizedBox(height: 2),
+                            // HORA (TIMESTAMP)
+                            Align(
+                              alignment: Alignment.bottomRight,
+                              child: Text(timeStr, style: TextStyle(color: Colors.grey.withValues(alpha: 0.5), fontSize: 9, fontWeight: FontWeight.bold)),
+                            )
+                          ]
+                        )
+                      )
+                    );
+                  }
+                );
+              },
+              loading: () => const Center(child: CircularProgressIndicator(color: Colors.deepPurpleAccent)),
+              error: (e,s) => const Center(child: Text("Aura de interferencia.", style: TextStyle(color: Colors.red))),
+            )
+          ),
+          
+          // =================================================
+          // ZONA DE ESCRITURA "ARCANA" MEJORADA
+          // =================================================
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 15),
+            decoration: BoxDecoration(
+              color: const Color(0xFF0A0A0A), // Fondo casi negro
+              borderRadius: const BorderRadius.vertical(bottom: Radius.circular(20)),
+              // Sutil resplandor mágico hacia arriba para separar del chat
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.deepPurpleAccent.withValues(alpha: 0.1), 
+                  offset: const Offset(0, -3), 
+                  blurRadius: 10
+                )
+              ]
+            ),
+            child: Row(
+              children: [
+                // CAMPO DE TEXTO "CRISTAL OSCURO"
+                Expanded(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.6), // Más oscuro y translúcido
+                      borderRadius: BorderRadius.circular(30), // Píldora perfecta
+                      border: Border.all(color: Colors.deepPurpleAccent.withValues(alpha: 0.4), width: 1.2),
+                    ),
+                    child: TextField(
+                      controller: _ctrl,
+                      style: const TextStyle(color: Colors.white, fontSize: 15),
+                      cursorColor: Colors.deepPurpleAccent,
+                      decoration: InputDecoration(
+                        hintText: "Escribe tu mensaje...",
+                        hintStyle: TextStyle(color: Colors.grey.shade600, fontSize: 13.5, fontStyle: FontStyle.italic),
+                        border: InputBorder.none,
+                        contentPadding: EdgeInsets.zero, // Centrar el texto verticalmente
+                      ),
+                      onSubmitted: (_) => _sendMessage(),
+                    ),
+                  )
+                ),
+                const SizedBox(width: 12),
+                
+                // BOTÓN DE ENVÍO CON DEGRADADO MÁGICO
+                Container(
+                  height: 42, width: 42,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    // Degradado diagonal para dar volumen
+                    gradient: const LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [Colors.deepPurpleAccent, Color(0xFF7B1FA2)] // De morado neón a violeta oscuro
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.deepPurpleAccent.withValues(alpha: 0.4),
+                        blurRadius: 6, offset: const Offset(0, 2)
+                      )
+                    ]
+                  ),
+                  child: Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(50),
+                      onTap: _sendMessage,
+                      child: const Icon(LucideIcons.send, color: Colors.white, size: 18),
+                    ),
+                  ),
+                )
+              ]
+            )
+          )
+        ]
+      )
+    );
+  }
+
+  void _sendMessage() async {
+    final text = _ctrl.text.trim();
+    if(text.isEmpty) return;
+    _ctrl.clear();
+    try {
+      await ref.read(questRepositoryProvider).sendClanChat(text);
+      ref.invalidate(chatProvider); 
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Error al enviar el mensaje")));
+    }
+  }
+}
+
+// =========================================================================
+// WIDGETS AUXILIARES (DONAR, CREAR, TABLA)
 // =========================================================================
 
 class _DonateDialog extends ConsumerStatefulWidget {
@@ -456,7 +711,7 @@ class _DonateDialogState extends ConsumerState<_DonateDialog> {
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text("El oro donado fortalecerá las arcas de LCO. Oro disponible: ${widget.userGold}", style: const TextStyle(color: Colors.grey, fontSize: 12)),
+          Text("El oro donado fortalecerá las arcas. Oro disponible: ${widget.userGold}", style: const TextStyle(color: Colors.grey, fontSize: 12)),
           const SizedBox(height: 15),
           TextField(
             controller: _amountCtrl, 
@@ -542,7 +797,7 @@ class _CreateClanDialogState extends ConsumerState<_CreateClanDialog> {
               await ref.read(questRepositoryProvider).createClan(_nameCtrl.text, _descCtrl.text);
               ref.invalidate(userProvider);
               ref.invalidate(clansProvider);
-              ref.invalidate(leaderboardProvider);
+              ref.invalidate(leaderboardProvider); 
               if (context.mounted) Navigator.pop(context);
             } catch (e) {
               setState(() => _isLoading = false);

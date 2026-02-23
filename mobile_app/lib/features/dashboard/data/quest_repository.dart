@@ -225,4 +225,43 @@ class QuestRepository {
       return response.data['message'];
     } on DioException catch (e) { throw Exception(e.response?.data['detail'] ?? 'Error de autoridad'); }
   }
+
+// 23. OBTENER CHAT DEL CLAN
+  Future<List<ChatMessage>> getClanChat() async {
+    try {
+      final response = await _dio.get('${ApiConfig.baseUrl}/clans/chat');
+      return (response.data as List).map((x) => ChatMessage.fromJson(x)).toList();
+    } catch (e) {
+      return []; 
+    }
+  }
+
+  // 24. ENVIAR MENSAJE A LA TABERNA
+  Future<void> sendClanChat(String content) async {
+    try {
+      await _dio.post('${ApiConfig.baseUrl}/clans/chat', data: {"content": content});
+    } on DioException catch (e) {
+      throw Exception(e.response?.data['detail'] ?? 'Error al enviar mensaje');
+    }
+  }
+}
+
+class ChatMessage {
+  final int id;
+  final String username;
+  final String? role;
+  final String content;
+  final DateTime timestamp;
+
+  ChatMessage({required this.id, required this.username, this.role, required this.content, required this.timestamp});
+
+  factory ChatMessage.fromJson(Map<String, dynamic> json) {
+    return ChatMessage(
+      id: json['id'] ?? 0,
+      username: json['username'] ?? 'Héroe',
+      role: json['role'],
+      content: json['content'] ?? '',
+      timestamp: DateTime.parse(json['timestamp']),
+    );
+  }
 }

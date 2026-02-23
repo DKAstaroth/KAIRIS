@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons/lucide_icons.dart';
@@ -72,57 +73,47 @@ class DashboardScreen extends ConsumerWidget {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text("MISIONES ACTIVAS", style: Theme.of(context).textTheme.titleMedium?.copyWith(color: Colors.grey, letterSpacing: 1.1)),
-                    Row(
+                    // TÍTULO Y RELOJ EN TIEMPO REAL
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        IconButton(
-                          icon: const Icon(LucideIcons.flame, color: Colors.redAccent, size: 22),
-                          tooltip: "Aplicar Castigo (-15 HP)",
-                          onPressed: () {
-                            showDialog(
-                              context: context,
-                              builder: (ctx) => AlertDialog(
-                                backgroundColor: const Color(0xFF1E1E1E),
-                                title: const Text("¿CONFIRMAR CASTIGO?", style: TextStyle(color: Colors.redAccent)),
-                                content: const Text("¿Cediste a un mal hábito? Esto restará 15 puntos de tu Energía Vital.", style: TextStyle(color: Colors.white)),
-                                actions: [
-                                  TextButton(onPressed: () => Navigator.pop(ctx), child: const Text("CANCELAR", style: TextStyle(color: Colors.grey))),
-                                  TextButton(
-                                    onPressed: () async {
-                                      Navigator.pop(ctx);
-                                      try {
-                                        await ref.read(questRepositoryProvider).takeDamage();
-                                        ref.invalidate(userProvider); 
-                                        ref.invalidate(leaderboardProvider); 
-                                        ref.invalidate(clansProvider); 
-                                      } catch (e) {}
-                                    }, 
-                                    child: const Text("SÍ, FALLÉ", style: TextStyle(color: Colors.redAccent, fontWeight: FontWeight.bold))
-                                  ),
-                                ],
-                              )
-                            );
-                          },
-                        ),
-                        IconButton(
-                          icon: const Icon(LucideIcons.refreshCw, color: Colors.grey, size: 20),
-                          onPressed: () {
-                            ref.invalidate(questsProvider);
-                            ref.invalidate(userProvider);
-                            ref.invalidate(leaderboardProvider);
-                            ref.invalidate(clansProvider);
-                          },
-                        ),
-                        IconButton(
-                          icon: const Icon(LucideIcons.plusCircle, color: Colors.white, size: 24),
-                          onPressed: () {
-                            showModalBottomSheet(
-                              context: context, isScrollControlled: true, backgroundColor: Colors.transparent,
-                              builder: (context) => const AddQuestModal(),
+                        Text("MISIONES ACTIVAS", style: Theme.of(context).textTheme.titleMedium?.copyWith(color: Colors.grey, letterSpacing: 1.1)),
+                        const SizedBox(height: 5),
+                        // EL RELOJ DEL FIN DEL DÍA
+                        StreamBuilder(
+                          stream: Stream.periodic(const Duration(minutes: 1)),
+                          builder: (context, snapshot) {
+                            final now = DateTime.now();
+                            final midnight = DateTime(now.year, now.month, now.day + 1);
+                            final diff = midnight.difference(now);
+                            final hours = diff.inHours;
+                            final minutes = diff.inMinutes % 60;
+                            
+                            return Row(
+                              children: [
+                                const Icon(LucideIcons.clock, color: Colors.amber, size: 12),
+                                const SizedBox(width: 5),
+                                Text(
+                                  "EL DÍA TERMINA EN: ${hours}H ${minutes}M", 
+                                  style: const TextStyle(color: Colors.amber, fontSize: 10, fontWeight: FontWeight.bold, letterSpacing: 1)
+                                ),
+                              ],
                             );
                           },
                         ),
                       ],
+                    ),
+                    
+                    // SOLO DEJAMOS EL BOTÓN DE AGREGAR MISIONES (+)
+                    IconButton(
+                      icon: const Icon(LucideIcons.plusCircle, color: Colors.white, size: 24),
+                      tooltip: "Forjar Misión",
+                      onPressed: () {
+                        showModalBottomSheet(
+                          context: context, isScrollControlled: true, backgroundColor: Colors.transparent,
+                          builder: (context) => const AddQuestModal(),
+                        );
+                      },
                     )
                   ],
                 ),
@@ -161,11 +152,9 @@ class DashboardScreen extends ConsumerWidget {
                             return;
                           }
 
-                          // NUEVO: Verificamos si el usuario actual tiene clan
                           final currentUser = ref.read(userProvider).value;
                           final hasClan = currentUser != null && currentUser.clanId != null;
                           
-                          // Ajustamos el texto dinámicamente
                           final extraText = hasClan 
                               ? "y lanzarás un ataque al Jefe del Gremio." 
                               : "y obtendrás tus recompensas.";

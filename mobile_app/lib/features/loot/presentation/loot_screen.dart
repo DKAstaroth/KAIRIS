@@ -23,35 +23,65 @@ class LootScreen extends ConsumerWidget {
     final shopAsync = ref.watch(shopProvider);
     final inventoryAsync = ref.watch(inventoryProvider);
 
-    return Scaffold(
-      body: SafeArea(
-        child: SingleChildScrollView(
+    return DefaultTabController(
+      length: 2, // Dos pestañas: Mercado e Inventario
+      child: Scaffold(
+        body: SafeArea(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // --- MI CABECERA DE RECURSOS ---
+              // =========================================================
+              // CABECERA FIJA SUPERIOR
+              // =========================================================
               Container(
-                padding: const EdgeInsets.all(20),
+                padding: const EdgeInsets.all(25),
                 decoration: BoxDecoration(
                   border: Border(bottom: BorderSide(color: Colors.white.withValues(alpha: 0.05))),
+                  gradient: RadialGradient(
+                    center: Alignment.topCenter, radius: 2.0,
+                    colors: [Colors.amber.withValues(alpha: 0.1), Colors.transparent],
+                  ),
                 ),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text(
-                      "MERCADO & BOTÍN",
-                      style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold, letterSpacing: 1.5),
+                    const Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          "ARSENAL",
+                          style: TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w900, letterSpacing: 2.0),
+                        ),
+                        SizedBox(height: 5),
+                        Text("Gestiona tu equipo y fortuna", style: TextStyle(color: Colors.grey, fontSize: 12)),
+                      ],
                     ),
                     userAsync.when(
                       data: (user) => Row(
                         children: [
-                          Icon(LucideIcons.package, color: Colors.blueAccent.withValues(alpha: 0.8), size: 18),
-                          const SizedBox(width: 5),
-                          Text("${user.chests}", style: const TextStyle(color: Colors.blueAccent, fontWeight: FontWeight.bold)),
-                          const SizedBox(width: 15),
-                          const Icon(LucideIcons.coins, color: Colors.amber, size: 18),
-                          const SizedBox(width: 5),
-                          Text("${user.gold}", style: const TextStyle(color: Colors.amber, fontWeight: FontWeight.bold)),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                            decoration: BoxDecoration(color: Colors.blueAccent.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(8), border: Border.all(color: Colors.blueAccent.withValues(alpha: 0.3))),
+                            child: Row(
+                              children: [
+                                Icon(LucideIcons.package, color: Colors.blueAccent.withValues(alpha: 0.8), size: 16),
+                                const SizedBox(width: 6),
+                                Text("${user.chests}", style: const TextStyle(color: Colors.blueAccent, fontWeight: FontWeight.bold, fontSize: 14)),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                            decoration: BoxDecoration(color: Colors.amber.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(8), border: Border.all(color: Colors.amber.withValues(alpha: 0.3))),
+                            child: Row(
+                              children: [
+                                const Icon(LucideIcons.coins, color: Colors.amber, size: 16),
+                                const SizedBox(width: 6),
+                                Text("${user.gold}", style: const TextStyle(color: Colors.amber, fontWeight: FontWeight.bold, fontSize: 14)),
+                              ],
+                            ),
+                          ),
                         ],
                       ),
                       loading: () => const SizedBox.shrink(),
@@ -61,107 +91,167 @@ class LootScreen extends ConsumerWidget {
                 ),
               ),
 
-              // --- SECCIÓN 1: EL CATÁLOGO DE LA TIENDA ---
-              Padding(
-                padding: const EdgeInsets.all(20),
-                child: Row(
+              // =========================================================
+              // PESTAÑAS (TABS)
+              // =========================================================
+              const TabBar(
+                indicatorColor: Colors.amber,
+                labelColor: Colors.amber,
+                unselectedLabelColor: Colors.grey,
+                tabs: [
+                  Tab(icon: Icon(LucideIcons.store, size: 20), text: "MERCADO"),
+                  Tab(icon: Icon(LucideIcons.backpack, size: 20), text: "INVENTARIO"),
+                ],
+              ),
+
+              // =========================================================
+              // VISTAS DE LAS PESTAÑAS
+              // =========================================================
+              Expanded(
+                child: TabBarView(
                   children: [
-                    const Icon(LucideIcons.store, color: Colors.amber, size: 20),
-                    const SizedBox(width: 10),
-                    Text("TIENDA DE RECOMPENSAS", style: Theme.of(context).textTheme.titleMedium?.copyWith(color: Colors.grey)),
-                  ],
-                ),
-              ),
-              
-              shopAsync.when(
-                data: (items) => ListView.builder(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  itemCount: items.length,
-                  itemBuilder: (context, index) {
-                    final item = items[index];
-                    return _ShopItemCard(item: item);
-                  },
-                ),
-                loading: () => const Center(child: CircularProgressIndicator()),
-                error: (err, stack) => Center(child: Text("Error al cargar la tienda: $err", style: const TextStyle(color: Colors.red))),
-              ),
+                    // --- PESTAÑA 1: MERCADO (TIENDA CATEGORIZADA) ---
+                    RefreshIndicator(
+                      color: Colors.amber,
+                      backgroundColor: const Color(0xFF1E1E1E),
+                      onRefresh: () async {
+                        ref.invalidate(shopProvider);
+                        ref.invalidate(userProvider);
+                      },
+                      child: shopAsync.when(
+                        data: (items) {
+                          // LÓGICA DE CATEGORIZACIÓN MÁGICA
+                          final consumables = items.where((i) => i.type == "CONSUMABLE").toList();
+                          final weapons = items.where((i) => i.equipSlot == "WEAPON").toList();
+                          final armors = items.where((i) => i.equipSlot == "HEAD" || i.equipSlot == "BODY").toList();
+                          final accessories = items.where((i) => i.equipSlot == "ACCESSORY").toList();
 
-              const SizedBox(height: 20),
-              Divider(color: Colors.white.withValues(alpha: 0.05), thickness: 1),
-
-              // --- SECCIÓN 2: MIS COFRES Y BOTÍN ---
-              Padding(
-                padding: const EdgeInsets.all(20),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Row(
-                      children: [
-                        const Icon(LucideIcons.backpack, color: Colors.white, size: 20),
-                        const SizedBox(width: 10),
-                        Text("MI INVENTARIO", style: Theme.of(context).textTheme.titleMedium?.copyWith(color: Colors.grey)),
-                      ],
-                    ),
-                    userAsync.whenData((user) => user.chests > 0
-                      ? ElevatedButton.icon(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: Colors.blueAccent.withValues(alpha: 0.2),
-                            foregroundColor: Colors.blueAccent,
-                            elevation: 0,
-                          ),
-                          icon: const Icon(LucideIcons.unlock, size: 16),
-                          label: const Text("ABRIR COFRE"),
-                          onPressed: () async {
-                            try {
-                              await ref.read(questRepositoryProvider).openChest();
-                              ref.invalidate(userProvider);
-                              ref.invalidate(inventoryProvider);
-                              if (context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("¡Cofre abierto con éxito!")));
-                              }
-                            } catch (e) {
-                              if (context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                                  content: Text(e.toString().replaceAll('Exception: ', '')),
-                                  backgroundColor: Colors.redAccent,
-                                ));
-                              }
-                            }
-                          },
-                        )
-                      : const SizedBox.shrink()
-                    ).value ?? const SizedBox.shrink()
-                  ],
-                ),
-              ),
-
-              inventoryAsync.when(
-                data: (inventory) {
-                  if (inventory.isEmpty) {
-                    return const Center(
-                      child: Padding(
-                        padding: EdgeInsets.all(40.0),
-                        child: Text("Tu inventario está vacío. Completa misiones para ganar cofres o compra en la tienda.", textAlign: TextAlign.center, style: TextStyle(color: Colors.grey)),
+                          return ListView(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            padding: const EdgeInsets.all(20),
+                            children: [
+                              if (consumables.isNotEmpty) ...[
+                                const _CategoryHeader(title: "ALQUIMIA & CONSUMIBLES", icon: LucideIcons.flaskConical, color: Colors.redAccent),
+                                ...consumables.map((item) => _ShopItemCard(item: item)),
+                                const SizedBox(height: 15),
+                              ],
+                              if (weapons.isNotEmpty) ...[
+                                const _CategoryHeader(title: "ARMERÍA MÍSTICA", icon: LucideIcons.swords, color: Colors.orangeAccent),
+                                ...weapons.map((item) => _ShopItemCard(item: item)),
+                                const SizedBox(height: 15),
+                              ],
+                              if (armors.isNotEmpty) ...[
+                                const _CategoryHeader(title: "EQUIPO DE DEFENSA", icon: LucideIcons.shield, color: Colors.blueAccent),
+                                ...armors.map((item) => _ShopItemCard(item: item)),
+                                const SizedBox(height: 15),
+                              ],
+                              if (accessories.isNotEmpty) ...[
+                                const _CategoryHeader(title: "ARTEFACTOS", icon: LucideIcons.gem, color: Colors.purpleAccent),
+                                ...accessories.map((item) => _ShopItemCard(item: item)),
+                                const SizedBox(height: 15),
+                              ],
+                              const SizedBox(height: 40), // Espacio al fondo
+                            ],
+                          );
+                        },
+                        loading: () => const Center(child: CircularProgressIndicator(color: Colors.amber)),
+                        error: (err, stack) => Center(child: Text("Error al cargar la tienda: $err", style: const TextStyle(color: Colors.red))),
                       ),
-                    );
-                  }
-                  return ListView.builder(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
-                    itemCount: inventory.length,
-                    itemBuilder: (context, index) {
-                      final invItem = inventory[index];
-                      return _InventoryItemCard(item: invItem); 
-                    },
-                  );
-                },
-                loading: () => const Center(child: CircularProgressIndicator()),
-                error: (err, stack) => Center(child: Text("Error al cargar inventario: $err", style: const TextStyle(color: Colors.red))),
+                    ),
+
+                    // --- PESTAÑA 2: INVENTARIO Y COFRES ---
+                    RefreshIndicator(
+                      color: Colors.blueAccent,
+                      backgroundColor: const Color(0xFF1E1E1E),
+                      onRefresh: () async {
+                        ref.invalidate(inventoryProvider);
+                        ref.invalidate(userProvider);
+                      },
+                      child: SingleChildScrollView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        child: Column(
+                          children: [
+                            // BOTÓN DE ABRIR COFRE (Aparece si hay cofres)
+                            userAsync.whenData((user) {
+                              if (user.chests > 0) {
+                                return Padding(
+                                  padding: const EdgeInsets.fromLTRB(20, 20, 20, 10),
+                                  child: ElevatedButton(
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: Colors.blueAccent.withValues(alpha: 0.15),
+                                      foregroundColor: Colors.blueAccent,
+                                      padding: const EdgeInsets.symmetric(vertical: 20),
+                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: Colors.blueAccent.withValues(alpha: 0.5))),
+                                      elevation: 0,
+                                    ),
+                                    onPressed: () async {
+                                      try {
+                                        await ref.read(questRepositoryProvider).openChest();
+                                        ref.invalidate(userProvider);
+                                        ref.invalidate(inventoryProvider);
+                                        if (context.mounted) {
+                                          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("¡Cofre abierto con éxito!", style: TextStyle(fontWeight: FontWeight.bold)), backgroundColor: Colors.blueAccent));
+                                        }
+                                      } catch (e) {
+                                        if (context.mounted) {
+                                          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString().replaceAll('Exception: ', '')), backgroundColor: Colors.redAccent));
+                                        }
+                                      }
+                                    },
+                                    child: const Row(
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      children: [
+                                        Icon(LucideIcons.unlock, size: 24),
+                                        SizedBox(width: 15),
+                                        Text("ABRIR COFRE MISTERIOSO", style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, letterSpacing: 1.5)),
+                                      ],
+                                    ),
+                                  ),
+                                );
+                              }
+                              return const SizedBox.shrink();
+                            }).value ?? const SizedBox.shrink(),
+
+                            // LISTA DE INVENTARIO
+                            inventoryAsync.when(
+                              data: (inventory) {
+                                if (inventory.isEmpty) {
+                                  return const Padding(
+                                    padding: EdgeInsets.all(40.0),
+                                    child: Center(
+                                      child: Column(
+                                        children: [
+                                          Icon(LucideIcons.ghost, color: Colors.grey, size: 40),
+                                          SizedBox(height: 15),
+                                          Text("Tu mochila está vacía.", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
+                                          SizedBox(height: 5),
+                                          Text("Adquiere equipo en la tienda o forja misiones.", textAlign: TextAlign.center, style: TextStyle(color: Colors.grey, fontSize: 12)),
+                                        ],
+                                      ),
+                                    ),
+                                  );
+                                }
+                                return ListView.builder(
+                                  shrinkWrap: true,
+                                  physics: const NeverScrollableScrollPhysics(), // El scroll lo maneja el SingleChildScrollView
+                                  padding: const EdgeInsets.all(20),
+                                  itemCount: inventory.length,
+                                  itemBuilder: (context, index) {
+                                    return _InventoryItemCard(item: inventory[index]); 
+                                  },
+                                );
+                              },
+                              loading: () => const Center(child: Padding(padding: EdgeInsets.all(40), child: CircularProgressIndicator(color: Colors.blueAccent))),
+                              error: (err, stack) => Center(child: Text("Error al cargar inventario: $err", style: const TextStyle(color: Colors.red))),
+                            ),
+                            const SizedBox(height: 50),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              const SizedBox(height: 50),
             ],
           ),
         ),
@@ -170,11 +260,50 @@ class LootScreen extends ConsumerWidget {
   }
 }
 
-// --- WIDGET INTERNO: TARJETA DE LA TIENDA ---
+// =========================================================================
+// WIDGET INTERNO: ENCABEZADO DE CATEGORÍA
+// =========================================================================
+class _CategoryHeader extends StatelessWidget {
+  final String title;
+  final IconData icon;
+  final Color color;
+
+  const _CategoryHeader({required this.title, required this.icon, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16, top: 8),
+      child: Row(
+        children: [
+          Icon(icon, color: color, size: 18),
+          const SizedBox(width: 8),
+          Text(
+            title, 
+            style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w900, letterSpacing: 2.0)
+          ),
+          const SizedBox(width: 15),
+          // Línea divisoria elegante
+          Expanded(
+            child: Container(
+              height: 1, 
+              color: color.withValues(alpha: 0.3)
+            )
+          )
+        ],
+      ),
+    );
+  }
+}
+
+// =========================================================================
+// WIDGET INTERNO: TARJETA DE LA TIENDA (DORADO FIJO)
+// =========================================================================
 class _ShopItemCard extends ConsumerWidget {
   final ShopItem item;
   const _ShopItemCard({required this.item});
 
+  // ¡AQUÍ ESTÁ LA CORRECCIÓN! Agregamos WidgetRef ref al build
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     IconData itemIcon = LucideIcons.box;
@@ -198,10 +327,10 @@ class _ShopItemCard extends ConsumerWidget {
     }
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 15),
+      margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(15),
       decoration: BoxDecoration(
-        color: const Color(0xFF1E1E1E),
+        color: const Color(0xFF171717),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: itemColor.withValues(alpha: 0.1)),
       ),
@@ -217,22 +346,20 @@ class _ShopItemCard extends ConsumerWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(item.name, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
+                Text(item.name, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15)),
                 const SizedBox(height: 4),
-                Text(item.description, style: TextStyle(color: Colors.grey.withValues(alpha: 0.8), fontSize: 12)),
+                Text(item.description, style: TextStyle(color: Colors.grey.withValues(alpha: 0.8), fontSize: 11)),
                 
-                Row(
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
                   children: [
                     if (item.statBonus != null)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 6, right: 10),
-                        child: Text(item.statBonus!, style: TextStyle(color: itemColor, fontSize: 10, fontWeight: FontWeight.bold)),
-                      ),
+                      Text(item.statBonus!, style: TextStyle(color: itemColor, fontSize: 10, fontWeight: FontWeight.bold)),
                     
-                    // ETIQUETA DE EXCLUSIVIDAD DE CLASE
                     if (item.requiredClass != null)
                       Container(
-                        margin: const EdgeInsets.only(top: 6),
                         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                         decoration: BoxDecoration(
                           color: item.requiredClass == "WARRIOR" ? Colors.red.withValues(alpha: 0.1) : Colors.blue.withValues(alpha: 0.1),
@@ -254,15 +381,17 @@ class _ShopItemCard extends ConsumerWidget {
           ),
           const SizedBox(width: 10),
           
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.amber.withValues(alpha: 0.2),
-              foregroundColor: Colors.amber,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              elevation: 0,
+          // BOTÓN DE COMPRA: SIEMPRE DORADO
+          OutlinedButton(
+            style: OutlinedButton.styleFrom(
+              backgroundColor: Colors.amber.withValues(alpha: 0.15),
+              side: BorderSide(color: Colors.amber.withValues(alpha: 0.5)), 
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
             ),
             onPressed: () async {
               try {
+                // Ahora ref funciona perfectamente
                 final msg = await ref.read(questRepositoryProvider).buyItem(item.id);
                 ref.invalidate(userProvider);
                 ref.invalidate(inventoryProvider);
@@ -285,9 +414,9 @@ class _ShopItemCard extends ConsumerWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text("${item.cost}", style: const TextStyle(fontWeight: FontWeight.bold)),
-                const SizedBox(width: 4),
-                const Icon(LucideIcons.coins, size: 14),
+                Text("${item.cost}", style: const TextStyle(color: Colors.amber, fontWeight: FontWeight.bold)), 
+                const SizedBox(width: 6),
+                const Icon(LucideIcons.coins, size: 14, color: Colors.amber), 
               ],
             ),
           )
@@ -297,7 +426,9 @@ class _ShopItemCard extends ConsumerWidget {
   }
 }
 
-// --- WIDGET INTERNO: TARJETA DE INVENTARIO ---
+// =========================================================================
+// WIDGET INTERNO: TARJETA DE INVENTARIO
+// =========================================================================
 class _InventoryItemCard extends StatelessWidget {
   final InventoryItem item;
   const _InventoryItemCard({required this.item});
@@ -326,18 +457,16 @@ class _InventoryItemCard extends StatelessWidget {
               children: [
                 Text(item.name, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
                 
-                Row(
+                const SizedBox(height: 4),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
                   children: [
                     if (item.statBonus != null)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 4, right: 10),
-                        child: Text(item.statBonus!, style: TextStyle(color: rarityColor, fontSize: 10, fontWeight: FontWeight.bold)),
-                      ),
+                      Text(item.statBonus!, style: TextStyle(color: rarityColor, fontSize: 10, fontWeight: FontWeight.bold)),
                       
-                    // ETIQUETA DE EXCLUSIVIDAD EN EL INVENTARIO
                     if (item.requiredClass != null)
                       Container(
-                        margin: const EdgeInsets.only(top: 4),
                         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                         decoration: BoxDecoration(
                           color: item.requiredClass == "WARRIOR" ? Colors.red.withValues(alpha: 0.1) : Colors.blue.withValues(alpha: 0.1),
