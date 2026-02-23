@@ -5,8 +5,7 @@ import 'package:mobile_app/config/theme/app_theme.dart';
 import 'package:mobile_app/features/dashboard/presentation/dashboard_screen.dart'; 
 import 'package:mobile_app/features/dashboard/data/quest_repository.dart';
 import 'package:mobile_app/features/dashboard/domain/inventory_item_model.dart';
-import 'package:mobile_app/features/loot/presentation/loot_screen.dart'; 
-import 'package:mobile_app/main.dart'; 
+import 'package:mobile_app/features/loot/presentation/loot_screen.dart'; // <-- ¡IMPORTACIÓN RESTAURADA!
 
 class HeroScreen extends ConsumerWidget {
   const HeroScreen({super.key});
@@ -14,15 +13,15 @@ class HeroScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final userAsync = ref.watch(userProvider);
-    final currentArchetype = ref.watch(archetypeProvider);
-    final theme = ThemeFactory.getTheme(currentArchetype);
     final inventoryAsync = ref.watch(inventoryProvider); 
-
-    final accentColor = theme.xpBarColor;
 
     return SafeArea(
       child: userAsync.when(
         data: (user) {
+          final actualArchetype = user.archetype == "MAGE" ? Archetype.mage : Archetype.warrior;
+          final theme = ThemeFactory.getTheme(actualArchetype);
+          final accentColor = actualArchetype == Archetype.mage ? Colors.blueAccent : Colors.amber;
+
           List<InventoryItem> myEquipment = [];
           InventoryItem? equippedHead;
           InventoryItem? equippedBody;
@@ -63,9 +62,9 @@ class HeroScreen extends ConsumerWidget {
                         const SizedBox(height: 5),
                         Row(
                           children: [
-                            Icon(currentArchetype == Archetype.warrior ? LucideIcons.sword : LucideIcons.zap, color: accentColor, size: 16),
+                            Icon(actualArchetype == Archetype.warrior ? LucideIcons.sword : LucideIcons.zap, color: accentColor, size: 16),
                             const SizedBox(width: 8),
-                            Text("NIVEL ${user.level} ${currentArchetype.name.toUpperCase()}", style: TextStyle(color: accentColor, fontSize: 14, fontWeight: FontWeight.bold, letterSpacing: 2)),
+                            Text("NIVEL ${user.level} ${actualArchetype.name.toUpperCase()}", style: TextStyle(color: accentColor, fontSize: 14, fontWeight: FontWeight.bold, letterSpacing: 2)),
                           ],
                         ),
                       ],
@@ -128,7 +127,6 @@ class HeroScreen extends ConsumerWidget {
                         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                         crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
-                          // ESTADÍSTICAS REALES
                           Column(
                             mainAxisAlignment: MainAxisAlignment.center,
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -145,7 +143,6 @@ class HeroScreen extends ConsumerWidget {
                             ],
                           ),
 
-                          // MANIQUÍ
                           _HolographicMannequin(
                             auraColor: accentColor,
                             hasHead: equippedHead != null,       
@@ -154,7 +151,6 @@ class HeroScreen extends ConsumerWidget {
                             hasLegs: equippedAccessory != null,  
                           ),
 
-                          // RANURAS DE EQUIPAMIENTO
                           Column(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
@@ -175,7 +171,6 @@ class HeroScreen extends ConsumerWidget {
                 
                 const SizedBox(height: 40),
 
-                // --- ARMERÍA PERSONAL ---
                 const Center(child: Text("— ARMERÍA PERSONAL —", style: TextStyle(color: Colors.grey, fontSize: 10, letterSpacing: 3, fontWeight: FontWeight.bold))),
                 const SizedBox(height: 15),
                 
@@ -197,7 +192,6 @@ class HeroScreen extends ConsumerWidget {
                             ref.invalidate(userProvider);
                             ref.invalidate(inventoryProvider);
                           } catch (e) {
-                            // Corrección del warning azul (async gaps)
                             if (context.mounted) {
                               ScaffoldMessenger.of(context).showSnackBar(SnackBar(
                                 content: Text(e.toString().replaceAll('Exception: ', '')), 
@@ -212,34 +206,31 @@ class HeroScreen extends ConsumerWidget {
 
                 const SizedBox(height: 40),
 
-                // --- SELECTORES DE CLASE ---
                 const Center(child: Text("— SINTONIZAR ARQUETIPO —", style: TextStyle(color: Colors.grey, fontSize: 10, letterSpacing: 3, fontWeight: FontWeight.bold))),
                 const SizedBox(height: 20),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                   children: [
                     _ArchetypeSwitchButtonPremium(
-                      label: "GUERRERO", icon: LucideIcons.sword, color: const Color(0xFFD32F2F), isSelected: currentArchetype == Archetype.warrior,
+                      label: "GUERRERO", icon: LucideIcons.sword, color: const Color(0xFFD32F2F), 
+                      isSelected: actualArchetype == Archetype.warrior,
                       onTap: () async {
                         try {
                           await ref.read(questRepositoryProvider).changeArchetype("WARRIOR");
                           ref.invalidate(userProvider);
                           ref.invalidate(inventoryProvider); 
-                          await ref.read(userProvider.future); 
-                          ref.read(archetypeProvider.notifier).state = Archetype.warrior;
                         } catch(e) {}
                       },
                     ),
                     const SizedBox(width: 15),
                     _ArchetypeSwitchButtonPremium(
-                      label: "MAGO", icon: LucideIcons.zap, color: const Color(0xFF2979FF), isSelected: currentArchetype == Archetype.mage,
+                      label: "MAGO", icon: LucideIcons.zap, color: const Color(0xFF2979FF), 
+                      isSelected: actualArchetype == Archetype.mage,
                       onTap: () async {
                         try {
                           await ref.read(questRepositoryProvider).changeArchetype("MAGE");
                           ref.invalidate(userProvider);
                           ref.invalidate(inventoryProvider); 
-                          await ref.read(userProvider.future);
-                          ref.read(archetypeProvider.notifier).state = Archetype.mage;
                         } catch(e) {}
                       },
                     ),
@@ -257,9 +248,6 @@ class HeroScreen extends ConsumerWidget {
   }
 }
 
-// =========================================================================
-// WIDGET INTERNO: EL MANIQUÍ MATEADO
-// =========================================================================
 class _HolographicMannequin extends StatelessWidget {
   final Color auraColor;
   final bool hasHead;
@@ -335,9 +323,6 @@ class _HolographicMannequin extends StatelessWidget {
   }
 }
 
-// =========================================================================
-// WIDGETS AUXILIARES
-// =========================================================================
 class _ArmoryItemCard extends StatelessWidget {
   final InventoryItem item;
   final VoidCallback onToggle;

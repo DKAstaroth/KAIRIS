@@ -13,6 +13,12 @@ class ClanDB(Base):
     boss_hp = Column(Integer, default=5000) # La vida del Jefe de Incursión
     boss_max_hp = Column(Integer, default=5000)
     
+    # --- NUEVOS CAMPOS: BENDICIONES DE GREMIO ---
+    buff_xp_active = Column(Boolean, default=False)
+    buff_xp_expires = Column(DateTime, nullable=True)
+    buff_gold_active = Column(Boolean, default=False)
+    buff_gold_expires = Column(DateTime, nullable=True)
+    
     # Relación: Un clan tiene muchos miembros
     members = relationship("UserDB", back_populates="clan")
 

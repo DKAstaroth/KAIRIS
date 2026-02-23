@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons/lucide_icons.dart';
-import 'package:mobile_app/features/dashboard/presentation/dashboard_screen.dart'; // De aquí leemos su perfil
+import 'package:mobile_app/features/dashboard/presentation/dashboard_screen.dart';
 import 'package:mobile_app/features/hero/presentation/hero_screen.dart';
 import 'package:mobile_app/features/loot/presentation/loot_screen.dart';
 import 'package:mobile_app/features/clan/presentation/clan_screen.dart';
@@ -17,11 +17,14 @@ class MainLayout extends ConsumerWidget {
     // Observo en qué índice estoy actualmente
     final currentIndex = ref.watch(navigationIndexProvider);
 
-    // ¡LA SOLUCIÓN MAESTRA! Leemos su Arquetipo REAL desde la base de datos.
+    // =========================================================
+    // LA VERDAD ABSOLUTA
+    // Leemos su Arquetipo directamente de la base de datos.
+    // =========================================================
     final userAsync = ref.watch(userProvider);
     final themeColor = userAsync.maybeWhen(
       data: (user) => user.archetype == "MAGE" ? Colors.blueAccent : Colors.amber,
-      orElse: () => Colors.amber, // Color por defecto mientras carga
+      orElse: () => Colors.amber, 
     );
 
     // Lista de mis pantallas base
@@ -33,13 +36,15 @@ class MainLayout extends ConsumerWidget {
     ];
 
     return Scaffold(
+      backgroundColor: Colors.black, // Fondo oscuro total
+      // VUELVE EL BODY A PANTALLA COMPLETA
       body: screens[currentIndex],
       
-      // BARRA INFERIOR ESTILO "GAMING CLIENT"
+      // BARRA INFERIOR A PANTALLA COMPLETA CON LÍMITE DE ANCHO EN EL CONTENIDO
       bottomNavigationBar: Container(
-        height: 65, // Altura precisa y compacta
+        height: 70, // Un poco más alta para monitores
         decoration: BoxDecoration(
-          color: const Color(0xFF0A0A0A), // Fondo casi negro, muy sólido
+          color: const Color(0xFF0A0A0A), 
           border: Border(
             top: BorderSide(color: Colors.white.withValues(alpha: 0.05), width: 1.5),
           ),
@@ -51,42 +56,20 @@ class MainLayout extends ConsumerWidget {
             )
           ],
         ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceAround,
-          children: [
-            _TacticalNavItem(
-              icon: LucideIcons.layoutGrid, 
-              label: "MANDO", 
-              index: 0, 
-              currentIndex: currentIndex, 
-              activeThemeColor: themeColor, 
-              onTap: (i) => ref.read(navigationIndexProvider.notifier).state = i,
+        // Usamos Center y ConstrainedBox SOLO para los íconos, así no se separan demasiado
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 600), // Mantiene los botones juntos en el centro
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceAround,
+              children: [
+                _TacticalNavItem(icon: LucideIcons.layoutGrid, label: "MANDO", index: 0, currentIndex: currentIndex, activeThemeColor: themeColor, onTap: (i) => ref.read(navigationIndexProvider.notifier).state = i),
+                _TacticalNavItem(icon: LucideIcons.package, label: "LOOT", index: 1, currentIndex: currentIndex, activeThemeColor: themeColor, onTap: (i) => ref.read(navigationIndexProvider.notifier).state = i),
+                _TacticalNavItem(icon: LucideIcons.users, label: "CLAN", index: 2, currentIndex: currentIndex, activeThemeColor: themeColor, onTap: (i) => ref.read(navigationIndexProvider.notifier).state = i),
+                _TacticalNavItem(icon: LucideIcons.user, label: "HÉROE", index: 3, currentIndex: currentIndex, activeThemeColor: themeColor, onTap: (i) => ref.read(navigationIndexProvider.notifier).state = i),
+              ],
             ),
-            _TacticalNavItem(
-              icon: LucideIcons.package, 
-              label: "LOOT", 
-              index: 1, 
-              currentIndex: currentIndex, 
-              activeThemeColor: themeColor,
-              onTap: (i) => ref.read(navigationIndexProvider.notifier).state = i,
-            ),
-            _TacticalNavItem(
-              icon: LucideIcons.users, 
-              label: "CLAN", 
-              index: 2, 
-              currentIndex: currentIndex, 
-              activeThemeColor: themeColor,
-              onTap: (i) => ref.read(navigationIndexProvider.notifier).state = i,
-            ),
-            _TacticalNavItem(
-              icon: LucideIcons.user, 
-              label: "HÉROE", 
-              index: 3, 
-              currentIndex: currentIndex, 
-              activeThemeColor: themeColor,
-              onTap: (i) => ref.read(navigationIndexProvider.notifier).state = i,
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -94,14 +77,14 @@ class MainLayout extends ConsumerWidget {
 }
 
 // =========================================================================
-// WIDGET DEL ÍCONO TÁCTICO (ESTILO RPG)
+// WIDGET DEL ÍCONO TÁCTICO
 // =========================================================================
 class _TacticalNavItem extends StatelessWidget {
   final IconData icon;
   final String label;
   final int index;
   final int currentIndex;
-  final Color activeThemeColor; // El color dinámico que viene de la base de datos
+  final Color activeThemeColor; 
   final Function(int) onTap;
 
   const _TacticalNavItem({
@@ -116,7 +99,6 @@ class _TacticalNavItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isSelected = currentIndex == index;
-    // Usamos el color dinámico para el elemento seleccionado, gris para inactivos
     final currentColor = isSelected ? activeThemeColor : Colors.grey.withValues(alpha: 0.4);
 
     return Expanded(
@@ -126,18 +108,18 @@ class _TacticalNavItem extends StatelessWidget {
         child: Stack(
           alignment: Alignment.center,
           children: [
-            // LÍNEA INDICADORA SUPERIOR (El toque técnico)
+            // LÍNEA INDICADORA SUPERIOR
             Positioned(
               top: 0,
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 250),
                 curve: Curves.easeOutCubic,
-                height: 2.5,
-                width: isSelected ? 45 : 0, // La línea se expande al seleccionar
+                height: 3, // Más gruesa
+                width: isSelected ? 50 : 0, // Más ancha
                 decoration: BoxDecoration(
-                  color: activeThemeColor, // Línea del color de su clase (Azul o Dorado)
+                  color: activeThemeColor, 
                   boxShadow: isSelected 
-                    ? [BoxShadow(color: activeThemeColor, blurRadius: 8, spreadRadius: 0.5)] 
+                    ? [BoxShadow(color: activeThemeColor, blurRadius: 10, spreadRadius: 1)] 
                     : [],
                 ),
               ),
@@ -150,21 +132,21 @@ class _TacticalNavItem extends StatelessWidget {
                 AnimatedContainer(
                   duration: const Duration(milliseconds: 250),
                   curve: Curves.easeOutCubic,
-                  margin: EdgeInsets.only(top: isSelected ? 0 : 4), // Sutil salto hacia arriba
+                  margin: EdgeInsets.only(top: isSelected ? 0 : 4), 
                   child: Icon(
                     icon, 
-                    size: isSelected ? 22 : 20,
-                    color: currentColor, // Ícono del color de su clase
+                    size: isSelected ? 24 : 22, // Íconos más grandes
+                    color: currentColor, 
                   ),
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 6),
                 Text(
                   label, 
                   style: TextStyle(
-                    color: currentColor, // Texto del color de su clase
-                    fontSize: 10, 
+                    color: currentColor, 
+                    fontSize: 11, // Letra más legible
                     fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
-                    letterSpacing: 1.2,
+                    letterSpacing: 1.5,
                   )
                 ),
               ],
@@ -175,15 +157,15 @@ class _TacticalNavItem extends StatelessWidget {
               Positioned(
                 top: 10,
                 child: Container(
-                  width: 40,
-                  height: 30,
+                  width: 50,
+                  height: 35,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     boxShadow: [
                       BoxShadow(
-                        color: activeThemeColor.withValues(alpha: 0.08), // Resplandor del color de su clase
-                        blurRadius: 15, 
-                        spreadRadius: 5
+                        color: activeThemeColor.withValues(alpha: 0.1), 
+                        blurRadius: 20, 
+                        spreadRadius: 8
                       )
                     ]
                   ),

@@ -3,7 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 from pydantic import BaseModel
 import random
-from datetime import datetime 
+from datetime import datetime, timedelta
 from typing import Optional 
 from contextlib import asynccontextmanager 
 from apscheduler.schedulers.background import BackgroundScheduler 
@@ -80,7 +80,11 @@ class LeaderboardEntry(BaseModel):
 class ClanBase(BaseModel): name: str; description: str = "Un nuevo gremio surge."
 class ClanResponse(ClanBase):
     id: int; level: int; gold_pool: int; boss_hp: int; boss_max_hp: int; member_count: int = 0
+    buff_xp_active: bool = False     # <-- NUEVO: Le dice a Flutter si el XP está activo
+    buff_gold_active: bool = False   # <-- NUEVO: Le dice a Flutter si el Oro está activo
     class Config: from_attributes = True
+
+class ClanShopPurchase(BaseModel): item_id: str
 
 # --- ENDPOINTS DEL HÉROE ---
 @app.get("/user", response_model=UserResponse)
@@ -92,7 +96,7 @@ def get_user_stats(db: Session = Depends(database.get_db)):
 
     user = db.query(models.UserDB).filter(models.UserDB.username == "JUAN PABLO").first()
     if not user:
-        user = models.UserDB(username="JUAN PABLO", level=1, current_xp=0, max_xp=1000, archetype="WARRIOR", chests=0, current_hp=150, max_hp=150, gold=1000, strength=1, intelligence=1, agility=1, willpower=1)
+        user = models.UserDB(username="JUAN PABLO", level=1, current_xp=0, max_xp=1000, archetype="WARRIOR", chests=0, current_hp=150, max_hp=150, gold=99999, strength=1, intelligence=1, agility=1, willpower=1)
         db.add(user); db.commit(); db.refresh(user)
     return user
 
@@ -145,9 +149,10 @@ def take_damage(amount: int = 15, db: Session = Depends(database.get_db)):
     return {"current_hp": user.current_hp}
 
 
-# --- ENDPOINTS DE MISIONES (RESTAURADOS AL 100%) ---
+# --- ENDPOINTS DE MISIONES ---
 @app.get("/quests", response_model=list[QuestResponse])
-def get_quests(db: Session = Depends(database.get_db)): return db.query(models.QuestDB).filter(models.QuestDB.is_archived == False).all()
+def get_quests(db: Session = Depends(database.get_db)): 
+    return db.query(models.QuestDB).filter(models.QuestDB.is_archived == False).all()
 
 @app.post("/quests", response_model=QuestResponse)
 def create_quest(quest: QuestCreate, db: Session = Depends(database.get_db)):
@@ -180,6 +185,16 @@ def toggle_quest(quest_id: int, db: Session = Depends(database.get_db)):
     if quest.streak >= 3: multiplier += 0.1
     if quest.streak >= 7: multiplier += 0.15
     
+    # NUEVO: Lógica del Buff Global del Clan
+    clan = None
+    if user.clan_id:
+        clan = db.query(models.ClanDB).filter(models.ClanDB.id == user.clan_id).first()
+        if clan and clan.buff_xp_active and clan.buff_xp_expires:
+            if clan.buff_xp_expires > datetime.now():
+                multiplier += 0.15 # ¡Estandarte de Sabiduría activo!
+            else:
+                clan.buff_xp_active = False # El estandarte expiró
+    
     actual_xp = int(quest.xp * multiplier)
     actual_gold = int(base_gold * multiplier)
 
@@ -196,29 +211,26 @@ def toggle_quest(quest_id: int, db: Session = Depends(database.get_db)):
     user.gold += actual_gold
     
     heal = 2 if quest.difficulty == "EASY" else (5 if quest.difficulty == "MEDIUM" else 10)
-    # RESTAURADO: Obtener cofres al completar misiones difíciles
     if quest.difficulty == "HARD": user.chests += 1 
         
     user.current_hp = min(user.max_hp, user.current_hp + heal)
     if quest.quest_type == "QUEST": quest.is_archived = True
 
     # --- ATAQUE AL JEFE DE CLAN ---
-    if user.clan_id:
-        clan = db.query(models.ClanDB).filter(models.ClanDB.id == user.clan_id).first()
-        if clan:
-            daño = 10 
-            if user.archetype == "WARRIOR": daño += (user.strength * 5)
-            else: daño += (user.intelligence * 5)
-            
-            if quest.difficulty == "MEDIUM": daño = int(daño * 1.5)
-            elif quest.difficulty == "HARD": daño = int(daño * 2.0)
+    if clan:
+        daño = 10 
+        if user.archetype == "WARRIOR": daño += (user.strength * 5)
+        else: daño += (user.intelligence * 5)
+        
+        if quest.difficulty == "MEDIUM": daño = int(daño * 1.5)
+        elif quest.difficulty == "HARD": daño = int(daño * 2.0)
 
-            clan.boss_hp -= daño
-            if clan.boss_hp <= 0:
-                user.gold += 500
-                user.chests += 2
-                clan.boss_max_hp = int(clan.boss_max_hp * 1.5)
-                clan.boss_hp = clan.boss_max_hp
+        clan.boss_hp -= daño
+        if clan.boss_hp <= 0:
+            user.gold += 500
+            user.chests += 2
+            clan.boss_max_hp = int(clan.boss_max_hp * 1.5)
+            clan.boss_hp = clan.boss_max_hp
         
     # Subida de Nivel
     if user.current_xp >= user.max_xp:
@@ -237,7 +249,7 @@ def delete_quest(quest_id: int, db: Session = Depends(database.get_db)):
     return {"message": "Actividad eliminada"}
 
 
-# --- GESTIÓN DE INVENTARIO Y TIENDA (RESTAURADOS AL 100%) ---
+# --- GESTIÓN DE INVENTARIO Y TIENDA ---
 @app.get("/inventory", response_model=list[InventoryItemResponse])
 def get_inventory(db: Session = Depends(database.get_db)): return db.query(models.InventoryItemDB).all()
 
@@ -403,7 +415,6 @@ def leave_clan(db: Session = Depends(database.get_db)):
     db.commit()
     return {"message": "Has abandonado tu clan."}
 
-
 class DonateRequest(BaseModel):
     amount: int
 
@@ -416,20 +427,76 @@ def donate_to_clan(data: DonateRequest, db: Session = Depends(database.get_db)):
     clan = db.query(models.ClanDB).filter(models.ClanDB.id == user.clan_id).first()
     user.gold -= data.amount
     clan.gold_pool += data.amount
-
-    threshold = clan.level * 1000
-    if clan.gold_pool >= threshold:
-        clan.level += 1
-        clan.gold_pool -= threshold 
         
     db.commit()
     return {"message": f"Has donado {data.amount} de oro al tesoro."}
 
 
 # ==========================================
+# --- EL MERCADO DEL MONARCA (NUEVO) ---
+# ==========================================
+@app.post("/clans/shop/buy")
+def buy_clan_shop_item(data: ClanShopPurchase, db: Session = Depends(database.get_db)):
+    user = db.query(models.UserDB).filter(models.UserDB.username == "JUAN PABLO").first()
+    
+    # Validaciones
+    if not user or not user.clan_id:
+        raise HTTPException(status_code=400, detail="No perteneces a ningún Imperio.")
+    if user.clan_role != "MONARCA":
+        raise HTTPException(status_code=403, detail="Solo el Monarca puede gastar los fondos.")
+        
+    clan = db.query(models.ClanDB).filter(models.ClanDB.id == user.clan_id).first()
+    if not clan: raise HTTPException(status_code=404, detail="El Imperio no existe.")
+
+    # 1. EXPANDIR IMPERIO
+    if data.item_id == "UPGRADE_CLAN":
+        cost = clan.level * 1000
+        if clan.gold_pool < cost:
+            raise HTTPException(status_code=400, detail=f"Fondos insuficientes. Requiere {cost} de Oro.")
+            
+        clan.gold_pool -= cost
+        clan.level += 1
+        clan.boss_max_hp = int(clan.boss_max_hp * 1.5) 
+        clan.boss_hp = clan.boss_max_hp
+        db.commit()
+        return {"message": f"¡El Imperio ha ascendido al Nivel {clan.level}!"}
+
+    # 2. COFRE DE HERMANDAD
+    elif data.item_id == "BROTHERHOOD_CHESTS":
+        members = db.query(models.UserDB).filter(models.UserDB.clan_id == clan.id).all()
+        cost = len(members) * 500
+        
+        if clan.gold_pool < cost:
+            raise HTTPException(status_code=400, detail=f"Fondos insuficientes. Requiere {cost} de Oro.")
+            
+        clan.gold_pool -= cost
+        for member in members: member.chests += 1
+            
+        db.commit()
+        return {"message": f"¡Cargamento enviado a {len(members)} vasallos!"}
+
+    # 3. ESTANDARTE DE SABIDURÍA
+    elif data.item_id == "BUFF_XP":
+        cost = 2000
+        if clan.gold_pool < cost:
+            raise HTTPException(status_code=400, detail=f"Fondos insuficientes. Requiere {cost} de Oro.")
+            
+        if clan.buff_xp_active and clan.buff_xp_expires and clan.buff_xp_expires > datetime.now():
+            raise HTTPException(status_code=400, detail="Este estandarte ya está alzado.")
+            
+        clan.gold_pool -= cost
+        clan.buff_xp_active = True
+        clan.buff_xp_expires = datetime.now() + timedelta(days=1)
+        db.commit()
+        return {"message": "¡Estandarte de Sabiduría alzado! +15% XP por 24 horas."}
+        
+    else:
+        raise HTTPException(status_code=400, detail="Artículo desconocido.")
+
+
+# ==========================================
 # --- EL JUICIO DEL MONARCA ---
 # ==========================================
-
 class RoleUpdate(BaseModel):
     role: str
 
@@ -516,7 +583,6 @@ def get_leaderboard(db: Session = Depends(database.get_db)):
 # ==========================================
 # --- LA TABERNA (CHAT DE CLAN) ---
 # ==========================================
-
 class ChatMessageCreate(BaseModel):
     content: str
 
@@ -531,32 +597,21 @@ class ChatMessageResponse(BaseModel):
 @app.get("/clans/chat", response_model=list[ChatMessageResponse])
 def get_clan_chat(db: Session = Depends(database.get_db)):
     user = db.query(models.UserDB).filter(models.UserDB.username == "JUAN PABLO").first()
-    if not user or not user.clan_id: 
-        return []
-    
-    # Trae los últimos 50 mensajes del clan, ordenados por fecha
+    if not user or not user.clan_id: return []
     messages = db.query(models.MessageDB).filter(models.MessageDB.clan_id == user.clan_id).order_by(models.MessageDB.timestamp.asc()).limit(50).all()
     return messages
 
 @app.post("/clans/chat", response_model=ChatMessageResponse)
 def send_clan_chat(message: ChatMessageCreate, db: Session = Depends(database.get_db)):
     user = db.query(models.UserDB).filter(models.UserDB.username == "JUAN PABLO").first()
-    if not user or not user.clan_id: 
-        raise HTTPException(status_code=400, detail="No tienes clan para hablar.")
+    if not user or not user.clan_id: raise HTTPException(status_code=400, detail="No tienes clan para hablar.")
     
     new_msg = models.MessageDB(
-        clan_id=user.clan_id,
-        username=user.username,
-        role=user.clan_role,
-        content=message.content,
-        timestamp=datetime.now()
+        clan_id=user.clan_id, username=user.username, role=user.clan_role,
+        content=message.content, timestamp=datetime.now()
     )
-    db.add(new_msg)
-    db.commit()
-    db.refresh(new_msg)
+    db.add(new_msg); db.commit(); db.refresh(new_msg)
     
-    # --- MINI HUEVO DE PASCUA (NPCs Responden) ---
-    # Si usted saluda, Sir Lancelot le responde automáticamente.
     if "hola" in message.content.lower():
         npc_msg = models.MessageDB(
             clan_id=user.clan_id, username="Sir Lancelot", role="CABALLERO",

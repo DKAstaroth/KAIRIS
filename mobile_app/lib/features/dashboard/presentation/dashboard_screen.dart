@@ -9,7 +9,6 @@ import 'package:mobile_app/features/dashboard/presentation/widgets/quest_item.da
 import 'package:mobile_app/features/dashboard/data/quest_repository.dart'; 
 import 'package:mobile_app/features/dashboard/presentation/widgets/add_quest_modal.dart';
 import 'package:mobile_app/features/clan/presentation/clan_screen.dart'; 
-import 'package:mobile_app/main.dart';
 
 class QuestsNotifier extends StateNotifier<AsyncValue<List<Quest>>> {
   final QuestRepository repository;
@@ -53,7 +52,14 @@ class DashboardScreen extends ConsumerWidget {
     final questsAsync = ref.watch(questsProvider);
     final userAsync = ref.watch(userProvider); 
 
+    // CALCULAMOS EL TEMA GLOBAL PARA EL TABLERO
+    final themeColor = userAsync.maybeWhen(
+      data: (user) => user.archetype == "MAGE" ? Colors.blueAccent : Colors.amber,
+      orElse: () => Colors.amber, 
+    );
+
     return Scaffold(
+      backgroundColor: Colors.transparent, // Asegura que se funda con el layout principal
       body: SafeArea(
         child: SingleChildScrollView(
           child: Column(
@@ -61,8 +67,8 @@ class DashboardScreen extends ConsumerWidget {
             children: [
               
               userAsync.when(
-                data: (user) => _LiveHeroStatusCard(user: user),
-                loading: () => const Center(child: Padding(padding: EdgeInsets.all(20.0), child: CircularProgressIndicator())),
+                data: (user) => _LiveHeroStatusCard(user: user, themeColor: themeColor),
+                loading: () => Center(child: Padding(padding: const EdgeInsets.all(20.0), child: CircularProgressIndicator(color: themeColor))),
                 error: (err, stack) => const Center(child: Text('Error cargando perfil', style: TextStyle(color: Colors.red))),
               ),
 
@@ -73,13 +79,12 @@ class DashboardScreen extends ConsumerWidget {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    // TÍTULO Y RELOJ EN TIEMPO REAL
+                    // TÍTULO Y RELOJ EN TIEMPO REAL CON TEMA DINÁMICO
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text("MISIONES ACTIVAS", style: Theme.of(context).textTheme.titleMedium?.copyWith(color: Colors.grey, letterSpacing: 1.1)),
                         const SizedBox(height: 5),
-                        // EL RELOJ DEL FIN DEL DÍA
                         StreamBuilder(
                           stream: Stream.periodic(const Duration(minutes: 1)),
                           builder: (context, snapshot) {
@@ -91,11 +96,11 @@ class DashboardScreen extends ConsumerWidget {
                             
                             return Row(
                               children: [
-                                const Icon(LucideIcons.clock, color: Colors.amber, size: 12),
+                                Icon(LucideIcons.clock, color: themeColor, size: 12),
                                 const SizedBox(width: 5),
                                 Text(
                                   "EL DÍA TERMINA EN: ${hours}H ${minutes}M", 
-                                  style: const TextStyle(color: Colors.amber, fontSize: 10, fontWeight: FontWeight.bold, letterSpacing: 1)
+                                  style: TextStyle(color: themeColor, fontSize: 10, fontWeight: FontWeight.bold, letterSpacing: 1)
                                 ),
                               ],
                             );
@@ -104,7 +109,6 @@ class DashboardScreen extends ConsumerWidget {
                       ],
                     ),
                     
-                    // SOLO DEJAMOS EL BOTÓN DE AGREGAR MISIONES (+)
                     IconButton(
                       icon: const Icon(LucideIcons.plusCircle, color: Colors.white, size: 24),
                       tooltip: "Forjar Misión",
@@ -163,12 +167,12 @@ class DashboardScreen extends ConsumerWidget {
                             context: context,
                             builder: (ctx) => AlertDialog(
                               backgroundColor: const Color(0xFF1E1E1E),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: Colors.amber.withValues(alpha: 0.5))),
-                              title: const Row(
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: themeColor.withValues(alpha: 0.5))),
+                              title: Row(
                                 children: [
-                                  Icon(LucideIcons.swords, color: Colors.amber),
-                                  SizedBox(width: 10),
-                                  Text("¿SELLAR MISIÓN?", style: TextStyle(color: Colors.amber, fontSize: 18)),
+                                  Icon(LucideIcons.swords, color: themeColor),
+                                  const SizedBox(width: 10),
+                                  Text("¿SELLAR MISIÓN?", style: TextStyle(color: themeColor, fontSize: 18)),
                                 ],
                               ),
                               content: Text(
@@ -204,7 +208,7 @@ class DashboardScreen extends ConsumerWidget {
                     );
                   },
                 ),
-                loading: () => const Center(child: CircularProgressIndicator()),
+                loading: () => Center(child: CircularProgressIndicator(color: themeColor)),
                 error: (err, stack) => Center(child: Text("Error al cargar: $err", style: const TextStyle(color: Colors.red))),
               ),
               const SizedBox(height: 20),
@@ -216,15 +220,13 @@ class DashboardScreen extends ConsumerWidget {
   }
 }
 
-class _LiveHeroStatusCard extends ConsumerWidget {
+class _LiveHeroStatusCard extends StatelessWidget {
   final UserStats user;
-  const _LiveHeroStatusCard({required this.user});
+  final Color themeColor;
+  const _LiveHeroStatusCard({required this.user, required this.themeColor});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final currentArchetype = ref.watch(archetypeProvider);
-    final themeFactory = ThemeFactory.getTheme(currentArchetype);
-
+  Widget build(BuildContext context) {
     double xpPercentage = user.currentXp / user.maxXp;
     if (xpPercentage > 1.0) xpPercentage = 1.0;
 
@@ -237,7 +239,7 @@ class _LiveHeroStatusCard extends ConsumerWidget {
       decoration: BoxDecoration(
         color: Theme.of(context).cardColor.withValues(alpha: 0.5),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: themeFactory.energyBarColor.withValues(alpha: 0.3), width: 1),
+        border: Border.all(color: themeColor.withValues(alpha: 0.3), width: 1),
       ),
       child: Column(
         children: [
@@ -247,10 +249,10 @@ class _LiveHeroStatusCard extends ConsumerWidget {
                 width: 60, height: 60,
                 decoration: BoxDecoration(
                   color: Colors.black, shape: BoxShape.circle,
-                  border: Border.all(color: themeFactory.xpBarColor, width: 2),
+                  border: Border.all(color: themeColor, width: 2),
                 ),
                 child: Icon(
-                  currentArchetype == Archetype.warrior ? LucideIcons.sword : LucideIcons.zap,
+                  user.archetype == "WARRIOR" ? LucideIcons.sword : LucideIcons.zap,
                   color: Colors.white,
                 ),
               ),
@@ -266,15 +268,15 @@ class _LiveHeroStatusCard extends ConsumerWidget {
                     Row(
                       children: [
                         Text(
-                          "NIVEL ${user.level} ${currentArchetype.name.toUpperCase()}",
-                          style: TextStyle(color: themeFactory.xpBarColor, fontWeight: FontWeight.bold, fontSize: 12),
+                          "NIVEL ${user.level} ${user.archetype}",
+                          style: TextStyle(color: themeColor, fontWeight: FontWeight.bold, fontSize: 12),
                         ),
                         const Spacer(), 
                         
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                           decoration: BoxDecoration(
-                            color: Colors.amber.withValues(alpha: 0.1),
+                            color: Colors.amber.withValues(alpha: 0.1), // El oro siempre es dorado
                             borderRadius: BorderRadius.circular(12),
                             border: Border.all(color: Colors.amber.withValues(alpha: 0.3)),
                           ),
@@ -295,9 +297,9 @@ class _LiveHeroStatusCard extends ConsumerWidget {
           ),
           const SizedBox(height: 25),
           
-          _RPGBar(label: "ENERGÍA VITAL (${user.currentHp}/${user.maxHp})", value: hpPercentage, color: themeFactory.energyBarColor),
+          _RPGBar(label: "ENERGÍA VITAL (${user.currentHp}/${user.maxHp})", value: hpPercentage, color: Colors.redAccent),
           const SizedBox(height: 15),
-          _RPGBar(label: "EXPERIENCIA (${user.currentXp}/${user.maxXp})", value: xpPercentage, color: themeFactory.xpBarColor),
+          _RPGBar(label: "EXPERIENCIA (${user.currentXp}/${user.maxXp})", value: xpPercentage, color: themeColor),
         ],
       ),
     );

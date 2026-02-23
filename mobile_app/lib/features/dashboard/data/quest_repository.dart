@@ -32,14 +32,20 @@ class ClanAlly {
   }
 }
 
-// --- NUEVO: MODELO DE INFORMACIÓN DE CLANES ---
+// --- NUEVO: MODELO DE INFORMACIÓN DE CLANES ---// --- NUEVO: MODELO DE INFORMACIÓN DE CLANES ---
 class ClanInfo {
   final int id; final String name; final String description; final int level; final int goldPool; final int bossHp; final int bossMaxHp; final int memberCount;
-  ClanInfo({required this.id, required this.name, required this.description, required this.level, required this.goldPool, required this.bossHp, required this.bossMaxHp, required this.memberCount});
+  final bool buffXpActive;   // NUEVO
+  final bool buffGoldActive; // NUEVO
+
+  ClanInfo({required this.id, required this.name, required this.description, required this.level, required this.goldPool, required this.bossHp, required this.bossMaxHp, required this.memberCount, this.buffXpActive = false, this.buffGoldActive = false});
+  
   factory ClanInfo.fromJson(Map<String, dynamic> json) {
     return ClanInfo(
       id: json['id'], name: json['name'], description: json['description'], level: json['level'],
       goldPool: json['gold_pool'], bossHp: json['boss_hp'], bossMaxHp: json['boss_max_hp'], memberCount: json['member_count'],
+      buffXpActive: json['buff_xp_active'] ?? false,     // <-- Conectado al backend
+      buffGoldActive: json['buff_gold_active'] ?? false, // <-- Conectado al backend
     );
   }
 }
@@ -242,6 +248,16 @@ class QuestRepository {
       await _dio.post('${ApiConfig.baseUrl}/clans/chat', data: {"content": content});
     } on DioException catch (e) {
       throw Exception(e.response?.data['detail'] ?? 'Error al enviar mensaje');
+    }
+  }
+
+  // 25. COMPRAR BENDICIÓN/ESTANDARTE EN EL MERCADO REAL
+  Future<String> buyClanBuff(String itemId) async {
+    try {
+      final response = await _dio.post('${ApiConfig.baseUrl}/clans/shop/buy', data: {"item_id": itemId});
+      return response.data['message'];
+    } on DioException catch (e) {
+      throw Exception(e.response?.data['detail'] ?? "El servidor no responde");
     }
   }
 }
