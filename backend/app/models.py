@@ -1,49 +1,61 @@
-from sqlalchemy import Column, Integer, String, Boolean
+from sqlalchemy import Column, Integer, String, Boolean, DateTime, ForeignKey
+from sqlalchemy.orm import relationship
 from .database import Base
 
-class QuestDB(Base):
-    __tablename__ = "quests"
-
+class ClanDB(Base):
+    __tablename__ = "clans"
     id = Column(Integer, primary_key=True, index=True)
-    title = Column(String, index=True)
-    difficulty = Column(String) 
-    xp = Column(Integer)
-    completed = Column(Boolean, default=False)
-    quest_type = Column(String, default="QUEST") # "HABIT" o "QUEST"
-    is_archived = Column(Boolean, default=False) 
+    name = Column(String, unique=True, index=True)
+    description = Column(String, default="Un nuevo gremio buscando la gloria.")
+    level = Column(Integer, default=1)
+    gold_pool = Column(Integer, default=0) # El tesoro compartido
+    boss_hp = Column(Integer, default=5000) # La vida del Jefe de Incursión
+    boss_max_hp = Column(Integer, default=5000)
+    
+    # Relación: Un clan tiene muchos miembros
+    members = relationship("UserDB", back_populates="clan")
 
 class UserDB(Base):
     __tablename__ = "users"
-
     id = Column(Integer, primary_key=True, index=True)
-    username = Column(String, default="JUAN PABLO")
+    username = Column(String, index=True)
     level = Column(Integer, default=1)
     current_xp = Column(Integer, default=0)
-    max_xp = Column(Integer, default=1000) 
+    max_xp = Column(Integer, default=1000)
     archetype = Column(String, default="WARRIOR")
-    chests = Column(Integer, default=0) 
-    current_hp = Column(Integer, default=100)
-    max_hp = Column(Integer, default=100)
+    chests = Column(Integer, default=0)
+    current_hp = Column(Integer, default=150)
+    max_hp = Column(Integer, default=150)
+    gold = Column(Integer, default=200)
+    strength = Column(Integer, default=1)
+    intelligence = Column(Integer, default=1)
+    agility = Column(Integer, default=1)
+    willpower = Column(Integer, default=1)
     
-    # NUEVO: Mi billetera de monedas Kairis (Oro)
-    gold = Column(Integer, default=0)
+    clan_id = Column(Integer, ForeignKey("clans.id"), nullable=True)
+    clan_role = Column(String, nullable=True) # NUEVO: MONARCA, BARÓN, CABALLERO, VASALLO
+    clan = relationship("ClanDB", back_populates="members")
+
+class QuestDB(Base):
+    __tablename__ = "quests"
+    id = Column(Integer, primary_key=True, index=True)
+    title = Column(String, index=True)
+    difficulty = Column(String)
+    xp = Column(Integer)
+    completed = Column(Boolean, default=False)
+    quest_type = Column(String, default="QUEST")
+    is_archived = Column(Boolean, default=False)
+    streak = Column(Integer, default=0)
+    last_completed = Column(DateTime, nullable=True)
+    attribute_target = Column(String, default="INT")
 
 class InventoryItemDB(Base):
     __tablename__ = "inventory"
-    
     id = Column(Integer, primary_key=True, index=True)
-    name = Column(String) 
-    rarity = Column(String) 
-    user_id = Column(Integer, default=1) 
-
-# =====================================================================
-# NUEVA TABLA: SISTEMA SOCIAL (CLAN)
-# =====================================================================
-class AllyDB(Base):
-    __tablename__ = "allies"
-
-    id = Column(Integer, primary_key=True, index=True)
-    name = Column(String, index=True) # Nombre de mi aliado o rival
-    level = Column(Integer, default=1) # Su nivel actual
-    current_xp = Column(Integer, default=0) # Su XP para desempatar
-    archetype = Column(String, default="WARRIOR") # "WARRIOR" o "MAGE"
+    name = Column(String, index=True)
+    rarity = Column(String)
+    item_type = Column(String, default="LOOT") 
+    equip_slot = Column(String, nullable=True) 
+    is_equipped = Column(Boolean, default=False) 
+    stat_bonus = Column(String, nullable=True) 
+    required_class = Column(String, nullable=True)

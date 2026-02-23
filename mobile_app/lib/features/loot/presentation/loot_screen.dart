@@ -2,14 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:mobile_app/features/dashboard/presentation/dashboard_screen.dart';
+import 'package:mobile_app/features/dashboard/data/quest_repository.dart';
+import 'package:mobile_app/features/dashboard/domain/inventory_item_model.dart'; 
 
 // --- MIS PROVEEDORES DE DATOS ---
-// Consulto mi inventario al servidor
 final inventoryProvider = FutureProvider((ref) async {
   return ref.read(questRepositoryProvider).fetchInventory();
 });
 
-// Consulto el catálogo de la tienda al servidor
 final shopProvider = FutureProvider((ref) async {
   return ref.read(questRepositoryProvider).fetchShopItems();
 });
@@ -19,7 +19,6 @@ class LootScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // Observo mis datos en tiempo real
     final userAsync = ref.watch(userProvider);
     final shopAsync = ref.watch(shopProvider);
     final inventoryAsync = ref.watch(inventoryProvider);
@@ -46,12 +45,10 @@ class LootScreen extends ConsumerWidget {
                     userAsync.when(
                       data: (user) => Row(
                         children: [
-                          // Mis Cofres
                           Icon(LucideIcons.package, color: Colors.blueAccent.withValues(alpha: 0.8), size: 18),
                           const SizedBox(width: 5),
                           Text("${user.chests}", style: const TextStyle(color: Colors.blueAccent, fontWeight: FontWeight.bold)),
                           const SizedBox(width: 15),
-                          // Mi Oro
                           const Icon(LucideIcons.coins, color: Colors.amber, size: 18),
                           const SizedBox(width: 5),
                           Text("${user.gold}", style: const TextStyle(color: Colors.amber, fontWeight: FontWeight.bold)),
@@ -107,7 +104,6 @@ class LootScreen extends ConsumerWidget {
                         Text("MI INVENTARIO", style: Theme.of(context).textTheme.titleMedium?.copyWith(color: Colors.grey)),
                       ],
                     ),
-                    // Mi botón para abrir cofres RNG
                     userAsync.whenData((user) => user.chests > 0
                       ? ElevatedButton.icon(
                           style: ElevatedButton.styleFrom(
@@ -119,35 +115,35 @@ class LootScreen extends ConsumerWidget {
                           label: const Text("ABRIR COFRE"),
                           onPressed: () async {
                             try {
-                              // Intento abrir un cofre en el backend
                               await ref.read(questRepositoryProvider).openChest();
-                              // Si funciona, actualizo mis contadores y mi inventario
-                              ref.refresh(userProvider);
-                              ref.refresh(inventoryProvider);
+                              ref.invalidate(userProvider);
+                              ref.invalidate(inventoryProvider);
                               if (context.mounted) {
                                 ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("¡Cofre abierto con éxito!")));
                               }
                             } catch (e) {
                               if (context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Error: $e")));
+                                ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                                  content: Text(e.toString().replaceAll('Exception: ', '')),
+                                  backgroundColor: Colors.redAccent,
+                                ));
                               }
                             }
                           },
                         )
                       : const SizedBox.shrink()
-                    ).value ?? const SizedBox.shrink(),
+                    ).value ?? const SizedBox.shrink()
                   ],
                 ),
               ),
 
-              // Pinto los items que ya me pertenecen
               inventoryAsync.when(
                 data: (inventory) {
                   if (inventory.isEmpty) {
                     return const Center(
                       child: Padding(
                         padding: EdgeInsets.all(40.0),
-                        child: Text("Tu inventario está vacío. Completa misiones difíciles para ganar cofres o compra en la tienda.", textAlign: TextAlign.center, style: TextStyle(color: Colors.grey)),
+                        child: Text("Tu inventario está vacío. Completa misiones para ganar cofres o compra en la tienda.", textAlign: TextAlign.center, style: TextStyle(color: Colors.grey)),
                       ),
                     );
                   }
@@ -158,29 +154,7 @@ class LootScreen extends ConsumerWidget {
                     itemCount: inventory.length,
                     itemBuilder: (context, index) {
                       final invItem = inventory[index];
-                      // Le doy un color distinto según la rareza de mi item
-                      Color rarityColor = Colors.grey;
-                      if (invItem.rarity == "RARE") rarityColor = Colors.blueAccent;
-                      if (invItem.rarity == "EPIC") rarityColor = Colors.purpleAccent;
-                      if (invItem.rarity == "COSMETIC") rarityColor = Colors.amber;
-
-                      return Container(
-                        margin: const EdgeInsets.only(bottom: 10),
-                        padding: const EdgeInsets.all(15),
-                        decoration: BoxDecoration(
-                          color: rarityColor.withValues(alpha: 0.05),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: rarityColor.withValues(alpha: 0.3)),
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(LucideIcons.award, color: rarityColor),
-                            const SizedBox(width: 15),
-                            Expanded(child: Text(invItem.name, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold))),
-                            Text(invItem.rarity, style: TextStyle(color: rarityColor, fontSize: 10, fontWeight: FontWeight.bold)),
-                          ],
-                        ),
-                      );
+                      return _InventoryItemCard(item: invItem); 
                     },
                   );
                 },
@@ -198,30 +172,45 @@ class LootScreen extends ConsumerWidget {
 
 // --- WIDGET INTERNO: TARJETA DE LA TIENDA ---
 class _ShopItemCard extends ConsumerWidget {
-  final dynamic item;
+  final ShopItem item;
   const _ShopItemCard({required this.item});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    IconData itemIcon = LucideIcons.box;
+    Color itemColor = Colors.amber;
+
+    if (item.type == "CONSUMABLE") {
+      itemIcon = LucideIcons.flaskConical;
+      itemColor = Colors.redAccent;
+    } else if (item.equipSlot == "WEAPON") {
+      itemIcon = LucideIcons.swords;
+      itemColor = Colors.orangeAccent;
+    } else if (item.equipSlot == "HEAD") {
+      itemIcon = LucideIcons.crown;
+      itemColor = Colors.blueAccent;
+    } else if (item.equipSlot == "BODY") {
+      itemIcon = LucideIcons.shield;
+      itemColor = Colors.greenAccent;
+    } else if (item.equipSlot == "ACCESSORY") {
+      itemIcon = LucideIcons.gem;
+      itemColor = Colors.purpleAccent;
+    }
+
     return Container(
       margin: const EdgeInsets.only(bottom: 15),
       padding: const EdgeInsets.all(15),
       decoration: BoxDecoration(
         color: const Color(0xFF1E1E1E),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.amber.withValues(alpha: 0.1)),
+        border: Border.all(color: itemColor.withValues(alpha: 0.1)),
       ),
       child: Row(
         children: [
-          // Icono dinámico según el tipo de artículo que estoy vendiendo
           Container(
             padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(color: Colors.black, shape: BoxShape.circle, border: Border.all(color: Colors.amber.withValues(alpha: 0.5))),
-            child: Icon(
-              item.type == "CONSUMABLE" ? LucideIcons.flaskConical : 
-              item.type == "COSMETIC" ? LucideIcons.crown : LucideIcons.ticket,
-              color: Colors.amber, size: 20,
-            ),
+            decoration: BoxDecoration(color: Colors.black, shape: BoxShape.circle, border: Border.all(color: itemColor.withValues(alpha: 0.5))),
+            child: Icon(itemIcon, color: itemColor, size: 20),
           ),
           const SizedBox(width: 15),
           Expanded(
@@ -231,12 +220,40 @@ class _ShopItemCard extends ConsumerWidget {
                 Text(item.name, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
                 const SizedBox(height: 4),
                 Text(item.description, style: TextStyle(color: Colors.grey.withValues(alpha: 0.8), fontSize: 12)),
+                
+                Row(
+                  children: [
+                    if (item.statBonus != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6, right: 10),
+                        child: Text(item.statBonus!, style: TextStyle(color: itemColor, fontSize: 10, fontWeight: FontWeight.bold)),
+                      ),
+                    
+                    // ETIQUETA DE EXCLUSIVIDAD DE CLASE
+                    if (item.requiredClass != null)
+                      Container(
+                        margin: const EdgeInsets.only(top: 6),
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: item.requiredClass == "WARRIOR" ? Colors.red.withValues(alpha: 0.1) : Colors.blue.withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(4),
+                          border: Border.all(color: item.requiredClass == "WARRIOR" ? Colors.red.withValues(alpha: 0.5) : Colors.blue.withValues(alpha: 0.5))
+                        ),
+                        child: Text(
+                          item.requiredClass == "WARRIOR" ? "SOLO GUERRERO" : "SOLO MAGO",
+                          style: TextStyle(
+                            color: item.requiredClass == "WARRIOR" ? Colors.redAccent : Colors.blueAccent, 
+                            fontSize: 8, fontWeight: FontWeight.bold, letterSpacing: 1
+                          ),
+                        ),
+                      )
+                  ],
+                )
               ],
             ),
           ),
           const SizedBox(width: 10),
           
-          // Mi botón de compra
           ElevatedButton(
             style: ElevatedButton.styleFrom(
               backgroundColor: Colors.amber.withValues(alpha: 0.2),
@@ -246,12 +263,9 @@ class _ShopItemCard extends ConsumerWidget {
             ),
             onPressed: () async {
               try {
-                // Ejecuto la compra en el backend enviando el ID del artículo
                 final msg = await ref.read(questRepositoryProvider).buyItem(item.id);
-                
-                // Refresco toda mi interfaz para ver mis nuevos datos
-                ref.refresh(userProvider);
-                ref.refresh(inventoryProvider);
+                ref.invalidate(userProvider);
+                ref.invalidate(inventoryProvider);
                 
                 if (context.mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -260,10 +274,9 @@ class _ShopItemCard extends ConsumerWidget {
                   ));
                 }
               } catch (e) {
-                // Si no tengo dinero o falla la conexión, aviso
                 if (context.mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                    content: Text("$e", style: const TextStyle(color: Colors.white)),
+                    content: Text(e.toString().replaceAll('Exception: ', ''), style: const TextStyle(color: Colors.white)),
                     backgroundColor: Colors.redAccent,
                   ));
                 }
@@ -278,6 +291,74 @@ class _ShopItemCard extends ConsumerWidget {
               ],
             ),
           )
+        ],
+      ),
+    );
+  }
+}
+
+// --- WIDGET INTERNO: TARJETA DE INVENTARIO ---
+class _InventoryItemCard extends StatelessWidget {
+  final InventoryItem item;
+  const _InventoryItemCard({required this.item});
+
+  @override
+  Widget build(BuildContext context) {
+    Color rarityColor = Colors.grey;
+    if (item.rarity == "RARE") rarityColor = Colors.blueAccent;
+    if (item.rarity == "EPIC") rarityColor = Colors.purpleAccent;
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(15),
+      decoration: BoxDecoration(
+        color: rarityColor.withValues(alpha: 0.05),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: item.isEquipped ? rarityColor : rarityColor.withValues(alpha: 0.3), width: item.isEquipped ? 2 : 1),
+      ),
+      child: Row(
+        children: [
+          Icon(item.itemType == "EQUIPMENT" ? LucideIcons.shieldCheck : LucideIcons.award, color: rarityColor),
+          const SizedBox(width: 15),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(item.name, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                
+                Row(
+                  children: [
+                    if (item.statBonus != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4, right: 10),
+                        child: Text(item.statBonus!, style: TextStyle(color: rarityColor, fontSize: 10, fontWeight: FontWeight.bold)),
+                      ),
+                      
+                    // ETIQUETA DE EXCLUSIVIDAD EN EL INVENTARIO
+                    if (item.requiredClass != null)
+                      Container(
+                        margin: const EdgeInsets.only(top: 4),
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: item.requiredClass == "WARRIOR" ? Colors.red.withValues(alpha: 0.1) : Colors.blue.withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(4),
+                          border: Border.all(color: item.requiredClass == "WARRIOR" ? Colors.red.withValues(alpha: 0.5) : Colors.blue.withValues(alpha: 0.5))
+                        ),
+                        child: Text(
+                          item.requiredClass == "WARRIOR" ? "SOLO GUERRERO" : "SOLO MAGO",
+                          style: TextStyle(
+                            color: item.requiredClass == "WARRIOR" ? Colors.redAccent : Colors.blueAccent, 
+                            fontSize: 8, fontWeight: FontWeight.bold, letterSpacing: 1
+                          ),
+                        ),
+                      )
+                  ],
+                ),
+              ],
+            ),
+          ),
+          if (item.isEquipped)
+            const Icon(LucideIcons.checkCircle2, color: Colors.green, size: 16),
         ],
       ),
     );

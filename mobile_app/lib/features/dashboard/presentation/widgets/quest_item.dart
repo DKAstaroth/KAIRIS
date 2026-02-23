@@ -24,6 +24,14 @@ class QuestItem extends ConsumerWidget {
     // Color base según el tema
     final accentColor = themeFactory.xpBarColor; 
 
+    // LÓGICA FASE 2: Asigno un color al atributo RPG
+    Color attrColor = Colors.grey;
+    String attrText = quest.attributeTarget.toUpperCase();
+    if (attrText == "STR") attrColor = Colors.orangeAccent;
+    if (attrText == "INT") attrColor = Colors.blueAccent;
+    if (attrText == "AGI") attrColor = Colors.greenAccent;
+    if (attrText == "WIL") attrColor = Colors.purpleAccent;
+
     return GestureDetector(
       onTap: onToggle,
       child: AnimatedContainer(
@@ -65,7 +73,7 @@ class QuestItem extends ConsumerWidget {
             
             const SizedBox(width: 16),
             
-            // 2. TEXTO DE LA MISIÓN
+            // 2. TEXTO DE LA MISIÓN Y ESTADÍSTICAS RPG
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -79,14 +87,44 @@ class QuestItem extends ConsumerWidget {
                       color: quest.isCompleted ? Colors.grey : Colors.white,
                     ),
                   ),
-                  // Etiqueta de dificultad pequeña
-                  Text(
-                    _getDifficultyLabel(quest.difficulty),
-                    style: TextStyle(
-                      fontSize: 10,
-                      color: _getDifficultyColor(quest.difficulty),
-                      fontWeight: FontWeight.bold,
-                    ),
+                  const SizedBox(height: 6), // Separación
+                  
+                  // FILA DE DETALLES: Dificultad, Atributo y Racha
+                  Row(
+                    children: [
+                      Text(
+                        _getDifficultyLabel(quest.difficulty),
+                        style: TextStyle(
+                          fontSize: 10,
+                          color: _getDifficultyColor(quest.difficulty),
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      
+                      // EL ATRIBUTO ENTRENADO (Ej: INT, STR)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: attrColor.withValues(alpha: 0.1), 
+                          borderRadius: BorderRadius.circular(4), 
+                          border: Border.all(color: attrColor.withValues(alpha: 0.3))
+                        ),
+                        child: Text(attrText, style: TextStyle(color: attrColor, fontSize: 9, fontWeight: FontWeight.bold)),
+                      ),
+                      
+                      // LA RACHA DE FUEGO (Solo aparece en hábitos si es > 0)
+                      if (quest.type == QuestType.habit && quest.streak > 0) ...[
+                        const SizedBox(width: 10),
+                        Row(
+                          children: [
+                            const Icon(LucideIcons.flame, color: Colors.deepOrangeAccent, size: 12),
+                            const SizedBox(width: 2),
+                            Text("${quest.streak}", style: const TextStyle(color: Colors.deepOrangeAccent, fontSize: 10, fontWeight: FontWeight.bold)),
+                          ],
+                        ),
+                      ],
+                    ],
                   ),
                 ],
               ),

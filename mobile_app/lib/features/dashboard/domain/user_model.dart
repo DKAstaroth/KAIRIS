@@ -7,60 +7,38 @@ class UserStats {
   final int chests;
   final int currentHp;
   final int maxHp;
-  final int gold; // NUEVO: Mi Billetera de Monedas
+  final int gold;
+  final int strength;
+  final int intelligence;
+  final int agility;
+  final int willpower;
+  final int? clanId; 
+  final String? clanRole; // NUEVO: EL RANGO DEL JUGADOR
 
   UserStats({
-    required this.username,
-    required this.level,
-    required this.currentXp,
-    required this.maxXp,
-    required this.archetype,
-    required this.chests,
-    required this.currentHp,
-    required this.maxHp,
-    required this.gold,
+    required this.username, required this.level, required this.currentXp, required this.maxXp, 
+    required this.archetype, required this.chests, required this.currentHp, required this.maxHp, 
+    required this.gold, required this.strength, required this.intelligence, required this.agility, 
+    required this.willpower, this.clanId, this.clanRole,
   });
 
   factory UserStats.fromJson(Map<String, dynamic> json) {
     return UserStats(
-      username: json['username'],
-      level: json['level'],
-      currentXp: json['current_xp'],
-      maxXp: json['max_xp'],
-      archetype: json['archetype'],
+      username: json['username'] ?? 'Héroe',
+      level: json['level'] ?? 1,
+      currentXp: json['current_xp'] ?? 0,
+      maxXp: json['max_xp'] ?? 1000,
+      archetype: json['archetype'] ?? 'WARRIOR',
       chests: json['chests'] ?? 0,
       currentHp: json['current_hp'] ?? 100,
       maxHp: json['max_hp'] ?? 100,
-      gold: json['gold'] ?? 0, // Leo mis monedas desde Python
-    );
-  }
-}
-
-class LeaderboardEntry {
-  final int rank;
-  final String name;
-  final int level;
-  final int currentXp;
-  final String archetype;
-  final bool isMe;
-
-  LeaderboardEntry({
-    required this.rank,
-    required this.name,
-    required this.level,
-    required this.currentXp,
-    required this.archetype,
-    required this.isMe,
-  });
-
-  factory LeaderboardEntry.fromJson(Map<String, dynamic> json) {
-    return LeaderboardEntry(
-      rank: json['rank'],
-      name: json['name'],
-      level: json['level'],
-      currentXp: json['current_xp'],
-      archetype: json['archetype'],
-      isMe: json['is_me'],
+      gold: json['gold'] ?? 0,
+      strength: json['strength'] ?? 1,
+      intelligence: json['intelligence'] ?? 1,
+      agility: json['agility'] ?? 1,
+      willpower: json['willpower'] ?? 1,
+      clanId: json['clan_id'], 
+      clanRole: json['clan_role'], // Lee el rol desde el servidor
     );
   }
 }

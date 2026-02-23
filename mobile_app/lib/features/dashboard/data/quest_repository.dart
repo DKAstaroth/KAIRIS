@@ -1,27 +1,45 @@
 import 'package:dio/dio.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:mobile_app/config/api_config.dart';
 import 'package:mobile_app/features/dashboard/domain/quest_model.dart';
 import 'package:mobile_app/features/dashboard/domain/user_model.dart';
 import 'package:mobile_app/features/dashboard/domain/inventory_item_model.dart';
 
-// NUEVO: Modelo para los artículos del mercado
-class ShopItem {
-  final String id;
-  final String name;
-  final String description;
-  final int cost;
-  final String type;
+final questRepositoryProvider = Provider<QuestRepository>((ref) {
+  return QuestRepository();
+});
 
-  ShopItem({required this.id, required this.name, required this.description, required this.cost, required this.type});
+// --- MODELO DEL RANKING (El que ya teníamos) ---
+// --- REEMPLACE LA CLASE ClanAlly POR ESTA ---
+class ClanAlly {
+  final int id; // NUEVO CAMPO
+  final int rank; final String name; final int level; final int currentXp; final String archetype; final bool isMe; final String role;
+  
+  ClanAlly({required this.id, required this.rank, required this.name, required this.level, required this.currentXp, required this.archetype, required this.isMe, required this.role});
+  
+  factory ClanAlly.fromJson(Map<String, dynamic> json) {
+    return ClanAlly(
+      id: json['id'] ?? 0,
+      rank: json['rank'] ?? 0, 
+      name: json['name'] ?? 'Desconocido', 
+      level: json['level'] ?? 1,
+      currentXp: json['current_xp'] ?? 0, 
+      archetype: json['archetype'] ?? 'WARRIOR', 
+      isMe: json['is_me'] ?? false,
+      role: json['role'] ?? 'VASALLO', // Extraemos el rol
+    );
+  }
+}
 
-  factory ShopItem.fromJson(Map<String, dynamic> json) {
-    return ShopItem(
-      id: json['id'],
-      name: json['name'],
-      description: json['description'],
-      cost: json['cost'],
-      type: json['type'],
+// --- NUEVO: MODELO DE INFORMACIÓN DE CLANES ---
+class ClanInfo {
+  final int id; final String name; final String description; final int level; final int goldPool; final int bossHp; final int bossMaxHp; final int memberCount;
+  ClanInfo({required this.id, required this.name, required this.description, required this.level, required this.goldPool, required this.bossHp, required this.bossMaxHp, required this.memberCount});
+  factory ClanInfo.fromJson(Map<String, dynamic> json) {
+    return ClanInfo(
+      id: json['id'], name: json['name'], description: json['description'], level: json['level'],
+      goldPool: json['gold_pool'], bossHp: json['boss_hp'], bossMaxHp: json['boss_max_hp'], memberCount: json['member_count'],
     );
   }
 }
@@ -29,204 +47,182 @@ class ShopItem {
 class QuestRepository {
   final Dio _dio = Dio();
 
-  // 1. OBTENER ESTADÍSTICAS DEL USUARIO
   Future<UserStats> fetchUserStats() async {
     try {
       final response = await _dio.get('${ApiConfig.baseUrl}/user');
-      if (response.statusCode == 200) {
-        return UserStats.fromJson(response.data);
-      } else {
-        throw Exception('Error del servidor al cargar mi usuario');
-      }
-    } catch (e) {
-      print("ERROR FETCHING USER: $e");
-      rethrow;
-    }
+      return UserStats.fromJson(response.data);
+    } catch (e) { rethrow; }
   }
 
-  // 2. OBTENER MISIONES
   Future<List<Quest>> fetchQuests() async {
     try {
       final response = await _dio.get('${ApiConfig.baseUrl}/quests');
-      if (response.statusCode == 200) {
-        final List<dynamic> data = response.data;
-        return data.map((json) {
-          return Quest(
-            id: json['id'].toString(),
-            title: json['title'],
-            difficulty: _parseDifficulty(json['difficulty']),
-            isCompleted: json['completed'] ?? false,
-            type: json['quest_type'] == 'HABIT' ? QuestType.habit : QuestType.quest,
-            isArchived: json['is_archived'] ?? false,
-          );
-        }).toList();
-      } else {
-        throw Exception('Error del servidor: ${response.statusCode}');
-      }
-    } catch (e) {
-      print("ERROR FETCHING QUESTS: $e");
-      return []; 
-    }
+      final List<dynamic> data = response.data;
+      return data.map((json) => Quest(
+        id: json['id'].toString(), title: json['title'], difficulty: _parseDifficulty(json['difficulty']),
+        isCompleted: json['completed'] ?? false, type: json['quest_type'] == 'HABIT' ? QuestType.habit : QuestType.quest,
+        isArchived: json['is_archived'] ?? false, streak: json['streak'] ?? 0, attributeTarget: json['attribute_target'] ?? 'INT', 
+      )).toList();
+    } catch (e) { return []; }
   }
 
-  // 3. MARCAR/DESMARCAR MISIÓN
   Future<void> toggleQuest(String id) async {
-    try {
-      final response = await _dio.put('${ApiConfig.baseUrl}/quests/$id/toggle');
-      if (response.statusCode != 200) {
-        throw Exception('Error al actualizar: ${response.statusCode}');
-      }
-    } catch (e) {
-      print("ERROR TOGGLING QUEST: $e");
-      rethrow;
-    }
+    try { await _dio.put('${ApiConfig.baseUrl}/quests/$id/toggle'); } catch (e) { rethrow; }
   }
 
-  // 4. CREAR MISIÓN
-  Future<void> createQuest(String title, QuestDifficulty difficulty, int xp, QuestType type) async {
+  Future<void> createQuest(String title, QuestDifficulty difficulty, int xp, QuestType type, String attributeTarget) async {
     try {
-      String diffText = 'EASY';
-      if (difficulty == QuestDifficulty.medium) diffText = 'MEDIUM';
-      if (difficulty == QuestDifficulty.hard) diffText = 'HARD';
+      String diffText = difficulty == QuestDifficulty.hard ? 'HARD' : (difficulty == QuestDifficulty.medium ? 'MEDIUM' : 'EASY');
       String typeText = type == QuestType.habit ? 'HABIT' : 'QUEST';
-
-      final response = await _dio.post(
-        '${ApiConfig.baseUrl}/quests',
-        data: {
-          "title": title,
-          "difficulty": diffText,
-          "xp": xp,
-          "quest_type": typeText
-        },
-      );
-      if (response.statusCode != 200) {
-        throw Exception('Error al forjar mi misión: ${response.statusCode}');
-      }
-    } catch (e) {
-      print("ERROR CREATING QUEST: $e");
-      rethrow;
-    }
+      await _dio.post('${ApiConfig.baseUrl}/quests', data: {"title": title, "difficulty": diffText, "xp": xp, "quest_type": typeText, "attribute_target": attributeTarget});
+    } catch (e) { rethrow; }
   }
 
-  // 5. ELIMINAR MISIÓN
   Future<void> deleteQuest(String id) async {
-    try {
-      final response = await _dio.delete('${ApiConfig.baseUrl}/quests/$id');
-      if (response.statusCode != 200) throw Exception('Error al eliminar');
-    } catch (e) {
-      print("ERROR DELETING QUEST: $e");
-      rethrow;
-    }
+    try { await _dio.delete('${ApiConfig.baseUrl}/quests/$id'); } catch (e) { rethrow; }
   }
 
-  // 6. OBTENER INVENTARIO
   Future<List<InventoryItem>> fetchInventory() async {
     try {
       final response = await _dio.get('${ApiConfig.baseUrl}/inventory');
-      if (response.statusCode == 200) {
-        final List<dynamic> data = response.data;
-        return data.map((json) => InventoryItem.fromJson(json)).toList();
-      }
-      return [];
-    } catch (e) {
-      print("ERROR FETCHING INVENTORY: $e");
-      return [];
-    }
+      final List<dynamic> data = response.data;
+      return data.map((json) => InventoryItem.fromJson(json)).toList();
+    } catch (e) { return []; }
   }
 
-  // 7. ABRIR COFRE
   Future<InventoryItem> openChest() async {
     try {
       final response = await _dio.post('${ApiConfig.baseUrl}/chests/open');
-      if (response.statusCode == 200) return InventoryItem.fromJson(response.data['item']);
-      throw Exception('Error al intentar abrir mi cofre');
-    } catch (e) {
-      print("ERROR OPENING CHEST: $e");
-      rethrow;
-    }
+      return InventoryItem.fromJson(response.data['item']);
+    } catch (e) { rethrow; }
   }
 
-  // 8. RECIBIR DAÑO
   Future<void> takeDamage() async {
-    try {
-      final response = await _dio.post('${ApiConfig.baseUrl}/user/damage?amount=15');
-      if (response.statusCode != 200) throw Exception('Error al aplicar castigo');
-    } catch (e) {
-      print("ERROR TAKING DAMAGE: $e");
-      rethrow;
-    }
+    try { await _dio.post('${ApiConfig.baseUrl}/user/damage?amount=15'); } catch (e) { rethrow; }
   }
 
-  // 9. OBTENER LEADERBOARD (CLAN)
-  Future<List<LeaderboardEntry>> fetchLeaderboard() async {
+  Future<List<ClanAlly>> fetchLeaderboard() async {
     try {
       final response = await _dio.get('${ApiConfig.baseUrl}/clan/leaderboard');
-      if (response.statusCode == 200) {
-        final List<dynamic> data = response.data;
-        return data.map((json) => LeaderboardEntry.fromJson(json)).toList();
-      }
-      return [];
-    } catch (e) {
-      print("ERROR FETCHING LEADERBOARD: $e");
-      return [];
-    }
+      final List<dynamic> data = response.data;
+      return data.map((json) => ClanAlly.fromJson(json)).toList();
+    } catch (e) { return []; }
   }
 
-  // 10. NUEVO: OBTENER CATÁLOGO DE LA TIENDA
   Future<List<ShopItem>> fetchShopItems() async {
     try {
       final response = await _dio.get('${ApiConfig.baseUrl}/shop');
-      if (response.statusCode == 200) {
-        final List<dynamic> data = response.data;
-        return data.map((json) => ShopItem.fromJson(json)).toList();
-      }
-      return [];
-    } catch (e) {
-      print("ERROR FETCHING SHOP: $e");
-      return [];
-    }
+      final List<dynamic> data = response.data;
+      return data.map((json) => ShopItem.fromJson(json)).toList();
+    } catch (e) { return []; }
   }
 
-  // 11. NUEVO: COMPRAR UN ARTÍCULO
   Future<String> buyItem(String itemId) async {
     try {
       final response = await _dio.post('${ApiConfig.baseUrl}/shop/buy/$itemId');
-      if (response.statusCode == 200) {
-        return response.data['message'];
-      }
-      throw Exception('Error al procesar compra');
-    } on DioException catch (e) {
-      if (e.response != null && e.response?.data != null) {
-        throw Exception(e.response?.data['detail'] ?? 'Oro insuficiente');
-      }
-      throw Exception('Error de conexión');
-    } catch (e) {
-      print("ERROR BUYING ITEM: $e");
-      rethrow;
-    }
+      return response.data['message'];
+    } on DioException catch (e) { throw Exception(e.response?.data['detail'] ?? 'Error de conexión'); }
   }
-// 12. NUEVO: CAMBIAR ARQUETIPO
+
   Future<void> changeArchetype(String archetype) async {
-    try {
-      final response = await _dio.put(
-        '${ApiConfig.baseUrl}/user/archetype',
-        data: {"archetype": archetype} // Envío WARRIOR o MAGE
-      );
-      if (response.statusCode != 200) {
-        throw Exception('Error al forjar clase');
-      }
-    } catch (e) {
-      print("ERROR CHANGING ARCHETYPE: $e");
-      rethrow;
-    }
+    try { await _dio.put('${ApiConfig.baseUrl}/user/archetype', data: {"archetype": archetype}); } catch (e) { rethrow; }
   }
-  // Ayudante interno
+
+  Future<void> toggleEquipItem(int itemId) async {
+    try {
+      await _dio.put('${ApiConfig.baseUrl}/inventory/$itemId/equip');
+    } on DioException catch (e) { throw Exception(e.response?.data['detail'] ?? 'Error de compatibilidad'); }
+  }
+
+  // ==========================================
+  // --- NUEVOS ENDPOINTS DE GREMIOS ---
+  // ==========================================
+
+  // 14. VER TODOS LOS CLANES DISPONIBLES
+  Future<List<ClanInfo>> fetchAllClans() async {
+    try {
+      final response = await _dio.get('${ApiConfig.baseUrl}/clans');
+      final List<dynamic> data = response.data;
+      return data.map((json) => ClanInfo.fromJson(json)).toList();
+    } catch (e) { throw Exception('Error al cargar los gremios'); }
+  }
+
+  // 15. FUNDAR UN NUEVO CLAN
+  Future<String> createClan(String name, String description) async {
+    try {
+      final response = await _dio.post('${ApiConfig.baseUrl}/clans/create', data: {"name": name, "description": description});
+      return response.data['message'];
+    } on DioException catch (e) { throw Exception(e.response?.data['detail'] ?? 'Error al fundar clan'); }
+  }
+
+  // 16. UNIRSE A UN CLAN
+  Future<String> joinClan(int clanId) async {
+    try {
+      final response = await _dio.post('${ApiConfig.baseUrl}/clans/$clanId/join');
+      return response.data['message'];
+    } on DioException catch (e) { throw Exception(e.response?.data['detail'] ?? 'Error al unirse'); }
+  }
+
+  // 17. ABANDONAR EL CLAN ACTUAL
+  Future<String> leaveClan() async {
+    try {
+      final response = await _dio.post('${ApiConfig.baseUrl}/clans/leave');
+      return response.data['message'];
+    } on DioException catch (e) { throw Exception(e.response?.data['detail'] ?? 'Error al abandonar'); }
+  }
+
   QuestDifficulty _parseDifficulty(String difficulty) {
     switch (difficulty.toUpperCase()) {
       case 'HARD': return QuestDifficulty.hard;
       case 'MEDIUM': return QuestDifficulty.medium;
-      case 'EASY':
-      default: return QuestDifficulty.easy;
+      case 'EASY': default: return QuestDifficulty.easy;
     }
+  }
+
+// 18. DONAR ORO AL TESORO DEL CLAN
+  Future<String> donateToClan(int amount) async {
+    try {
+      final response = await _dio.post('${ApiConfig.baseUrl}/clans/donate', data: {"amount": amount});
+      return response.data['message'];
+    } on DioException catch (e) { 
+      throw Exception(e.response?.data['detail'] ?? 'Error al donar'); 
+    }
+  }
+
+// 19. DISOLVER EL CLAN (Poder exclusivo del Monarca)
+  Future<String> dissolveClan() async {
+    try {
+      final response = await _dio.delete('${ApiConfig.baseUrl}/clans/dissolve');
+      return response.data['message'];
+    } on DioException catch (e) { 
+      throw Exception(e.response?.data['detail'] ?? 'Error al disolver el gremio'); 
+    }
+  }
+
+// 20. CEDER EL TRONO (Abdicación)
+  Future<String> abdicateClan() async {
+    try {
+      // Invoco la orden de abdicación en mi servidor
+      final response = await _dio.post('${ApiConfig.baseUrl}/clans/abdicate');
+      return response.data['message'];
+    } on DioException catch (e) { 
+      throw Exception(e.response?.data['detail'] ?? 'Error al abdicar del trono'); 
+    }
+  }
+
+// 21. MODIFICAR ROL DE UN MIEMBRO
+  Future<String> changeMemberRole(int targetId, String newRole) async {
+    try {
+      final response = await _dio.put('${ApiConfig.baseUrl}/clans/members/$targetId/role', data: {"role": newRole});
+      return response.data['message'];
+    } on DioException catch (e) { throw Exception(e.response?.data['detail'] ?? 'Error de autoridad'); }
+  }
+
+  // 22. EXPULSAR A UN MIEMBRO
+  Future<String> kickMember(int targetId) async {
+    try {
+      final response = await _dio.delete('${ApiConfig.baseUrl}/clans/members/$targetId/kick');
+      return response.data['message'];
+    } on DioException catch (e) { throw Exception(e.response?.data['detail'] ?? 'Error de autoridad'); }
   }
 }
