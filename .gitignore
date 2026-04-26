@@ -27,3 +27,9 @@ build/
 .vscode/
 .idea/
 *.DS_Store
+
+# FVM Version Cache
+.fvm/backend/Entorno/
+backend/__pycache__/
+*.pyc
+.fvm/flutter_sdk
